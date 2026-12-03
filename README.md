@@ -93,6 +93,7 @@ forge ui                 # edit your workflows in the browser
 forge check              # validate the config and every workflow
 forge doctor             # which tools forge can use here
 forge add flow.json      # install a workflow a colleague exported
+forge update             # get the latest forge
 ```
 
 ```

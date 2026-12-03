@@ -104,6 +104,7 @@ forge fetches ticket 123, creates the branch the ticket suggests, runs each step
 | `forge check` | Validate `.forge/config.json` and every workflow of the project. |
 | `forge doctor` | Show which tools forge can use here: Claude CLI, plugin, tracker access, Graphify, config, workflows, code map. |
 | `forge add <file\|url> [--name N] [--force]` | Install a workflow someone exported. |
+| `forge update` | Update the Claude Code plugin (every scope it is installed in) and the `forge` command. In an open Claude Code session, then run `/reload-plugins`. |
 
 Without a global install, prefix with `npx github:mathysth/forge`, e.g. `npx github:mathysth/forge ui`.
 

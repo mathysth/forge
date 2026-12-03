@@ -1,6 +1,5 @@
 {
   "name": "forge",
-  "version": "0.1.0",
   "description": "Project harness for coding agents: ticket intake from any tracker, contract-first planning, fresh-context evaluators, pluggable workflow steps, mechanical guardrails and a lessons-to-rules loop.",
   "author": { "name": "mathysth" },
   "repository": "https://github.com/mathysth/forge"

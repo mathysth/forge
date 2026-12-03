@@ -5,8 +5,10 @@
 //   forge check             validate .forge/config.json and the project's workflows
 //   forge doctor            show which tools forge can use here
 //   forge add <file|url>    install a workflow someone shared with you
+//   forge update            update the Claude Code plugin and the forge command
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -453,6 +455,36 @@ async function addWorkflow() {
   for (const w of ruleTargetErrors(wf, name, root)) console.log(c.yellow(`  ! ${w}`));
 }
 
+// The plugin has no "version" in its manifest, so Claude Code versions it by commit and an update
+// brings the latest one.
+function update() {
+  let updated = false;
+  if (!run('claude', ['--version'])) {
+    console.log(c.yellow('! claude not found: update the plugin from Claude Code with /plugin'));
+  } else {
+    const installed = readJson(join(homedir(), '.claude', 'plugins', 'installed_plugins.json'))?.plugins?.['forge@forge'] || [];
+    if (!installed.length) console.log(c.dim('  The forge plugin is not installed in Claude Code: forge install adds it.'));
+    else {
+      spawnSync('claude', ['plugin', 'marketplace', 'update', 'forge'], { stdio: 'inherit' });
+      for (const p of installed) {
+        const cwd = p.projectPath && existsSync(p.projectPath) ? p.projectPath : homedir();
+        const r = spawnSync('claude', ['plugin', 'update', 'forge@forge', '--scope', p.scope], { cwd, stdio: 'inherit' });
+        updated ||= r.status === 0;
+      }
+    }
+  }
+  if (existsSync(join(PLUGIN_ROOT, '.git'))) {
+    console.log(c.dim(`  The forge command runs from your clone ${PLUGIN_ROOT}: git pull there to update it.`));
+  } else if (PLUGIN_ROOT.includes(`${join('lib', 'node_modules')}`)) {
+    console.log('Updating the forge command…');
+    const r = spawnSync('npm', ['install', '-g', 'github:mathysth/forge'], { stdio: 'inherit' });
+    if (r.status !== 0) console.log(c.red('✗ npm install -g github:mathysth/forge failed'));
+  } else {
+    console.log(c.dim('  npx github:mathysth/forge always runs the latest version.'));
+  }
+  if (updated) console.log(c.green('✓ Done. In a Claude Code session that is already open, run /reload-plugins.'));
+}
+
 function check() {
   const root = gitRoot() || process.cwd();
   if (!existsSync(join(root, '.forge', 'config.json'))) {
@@ -504,6 +536,7 @@ switch (cmd) {
   case 'check': check(); break;
   case 'doctor': doctor(); break;
   case 'add': await addWorkflow(); break;
+  case 'update': update(); break;
   default:
     console.log(`forge — project harness for coding agents
 
@@ -511,6 +544,7 @@ switch (cmd) {
   forge ui [--port N]     open the workflow editor in your browser
   forge check             validate .forge/config.json and the project's workflows
   forge doctor            show which tools forge can use here
-  forge add <file|url>    install a workflow someone shared with you (--name, --force)`);
+  forge add <file|url>    install a workflow someone shared with you (--name, --force)
+  forge update            update the Claude Code plugin and the forge command`);
 }
 process.exit(0);
