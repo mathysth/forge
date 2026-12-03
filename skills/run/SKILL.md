@@ -27,7 +27,7 @@ run from the project root.
      configured `branch.base` is used. If the ticket text names a target branch different from the
      run's base, stop after intake and ask which one to use.
    - `project_root` different from the current project: the workflow runs in another repository (its
-     `folder`). Work from there (its worktree if any, as below), not from here.
+     `path`). Work from there (its worktree if any, as below), not from here.
    - No `.forge/config.json`: tell the user to run `/forge:init`. No workflow: tell them to create one
      with `/forge:workflow` or the web editor. Invalid workflow: show the errors. Then stop.
    - `status <ref>` argument: run `start` with the same ref and workflow to get the `run_dir` (it resumes,
@@ -97,7 +97,7 @@ what lets any skill be used as a check.
   `run.mjs switch <run_dir>`, then continue the loop with the `run_dir` it returns (same input, same
   base). No: `run.mjs resume <run_dir>` and go on. With `ask: false`, tell the user in one line and
   run `run.mjs switch <run_dir>` straight away. When the target workflow runs in another repository
-  (its `folder`, e.g. the backend of a frontend), the switch returns that repository's `project_root`,
+  (its `path`, e.g. the backend of a frontend), the switch returns that repository's `project_root`,
   base and `worktree`: `cd` into the worktree (or `project_root`), run its `setup` if `created`, as in Start,
   then go on from there; `run.mjs` finds the project from the working directory. Leave the first
   project's worktree as it is and mention both paths at the end.

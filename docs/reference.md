@@ -238,7 +238,7 @@ When execution reaches the `fix` step: if one of the `checks` failed and fewer t
 
 ### A workflow for another repository
 
-Set **Runs in** on a workflow (`"folder": "../backend"` in its file) when it works on another repository, for example the backend workflow of a frontend. The path is relative to the project holding the workflow, absolute, or starts with `~/`. Whether you run it directly or a special case switches to it, forge starts the run in that repository, with its base branch, checks and worktree, on the ticket's URL so it finds the same issue. forge must be installed there; the workflow file does not have to be.
+Set **Path** on a workflow (`"path": "/home/me/backend"` in its file) when it works on another repository, for example the backend workflow of a frontend. Paste the folder or pick it with **Browse…**; it can be absolute, start with `~/`, or be relative to the project holding the workflow. Whether you run it directly or a special case switches to it, forge starts the run in that repository, with its base branch, checks and worktree, on the ticket's URL so it finds the same issue. forge must be installed there; the workflow file does not have to be.
 
 ### Several workflows
 
@@ -254,7 +254,7 @@ Each run has its own folder: `.forge/runs/<id>/<workflow>/`.
 
 ### Copy and share a workflow
 
-- **Into another of your projects**: **Copy to a project** in the editor, then the folder (`../backend`). A `folder` setting is adjusted so it still points at the same repository.
+- **Into another of your projects**: **Copy to a project** in the editor, then the folder (paste it or **Browse…**). A relative `path` is adjusted so it still points at the same repository.
 - **With a colleague**: **Export** downloads `<name>.json`. They install it with `forge add <name>.json` (or a URL, GitHub links work), or **Import a workflow** in the editor's workflow menu. `--name` keeps both if the name is taken, `--force` replaces. forge lists the skills it uses that are not forge's, so they can install them.
 
 ### Templates

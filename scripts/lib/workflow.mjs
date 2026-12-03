@@ -85,7 +85,7 @@ export function validateWorkflow(wf) {
   if (wf.version !== 2) errors.push('version must be 2');
   if (wf.input !== undefined && !INPUT_VALUES.includes(wf.input)) errors.push(`input must be ${INPUT_VALUES.join(' | ')}`);
   if (wf.notes !== undefined && typeof wf.notes !== 'string') errors.push('notes must be text');
-  if (wf.folder !== undefined && typeof wf.folder !== 'string') errors.push('folder must be the path of a repository');
+  if (wf.path !== undefined && typeof wf.path !== 'string') errors.push('path must be the folder of a repository');
   if (!Array.isArray(wf.steps) || wf.steps.length === 0) errors.push('steps must be a non-empty array');
   const steps = Array.isArray(wf.steps) ? wf.steps : [];
   const index = new Map();
@@ -140,21 +140,21 @@ export function validateWorkflow(wf) {
   return errors;
 }
 
-// "folder": the repository a workflow works on, when it is not this project (e.g. "../backend" for the
+// "path": the repository a workflow works on, when it is not this project (e.g. "../backend" for the
 // backend workflow of a frontend). Relative to this project, absolute, or starting with "~/".
 export function resolveFolder(root, folder) {
   return resolve(root, String(folder).replace(/^~(?=\/|$)/, homedir()));
 }
 
-export const workflowHome = (root, wf) => (wf?.folder?.trim() ? resolveFolder(root, wf.folder.trim()) : root);
+export const workflowHome = (root, wf) => (wf?.path?.trim() ? resolveFolder(root, wf.path.trim()) : root);
 
-// What a workflow points to outside itself: its folder, and the workflows its special cases switch to.
+// What a workflow points to outside itself: its path, and the workflows its special cases switch to.
 // Checked apart from validateWorkflow so a workflow can be saved before the one it points to exists.
 export function ruleTargetErrors(wf, name, root) {
   const errors = [];
   if (!root) return errors;
   const home = workflowHome(root, wf);
-  if (home !== root && !existsSync(join(home, '.forge', 'config.json'))) errors.push(`it runs in ${wf.folder}, where forge is not installed: run forge install there`);
+  if (home !== root && !existsSync(join(home, '.forge', 'config.json'))) errors.push(`its path is ${wf.path}, where forge is not installed: run forge install there`);
   const here = listWorkflows(root).map((w) => w.name);
   for (const s of wf?.steps || []) {
     for (const r of s.rules || []) {

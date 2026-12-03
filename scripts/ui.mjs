@@ -4,7 +4,7 @@
 // Listens on 127.0.0.1 only. Writes go through the same validation as workflow.mjs.
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { PLUGIN_ROOT, findProjectRoot } from './lib/config.mjs';
 import { CONTEXT_VALUES, INPUT_VALUES, PLACEHOLDERS, STOP_VALUES, WHEN_VALUES, WORKFLOW_NAME, deleteWorkflow, listPresets, listSkills, listWorkflows, resolveFolder, ruleTargetErrors, saveWorkflow, validateWorkflow } from './lib/workflow.mjs';
 
@@ -88,6 +88,18 @@ const server = createServer(async (req, res) => {
       if (!skill?.path) return send(res, 404, { error: `skill "${name}" not found on this machine` });
       return send(res, 200, { name, path: skill.path, content: readFileSync(skill.path, 'utf8') });
     }
+    if (req.method === 'GET' && req.url.startsWith('/api/dirs?')) {
+      const dir = resolveFolder(root, new URL(req.url, 'http://x').searchParams.get('path') || '..');
+      try {
+        const dirs = readdirSync(dir, { withFileTypes: true })
+          .filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules')
+          .map((d) => ({ name: d.name, forge: existsSync(join(dir, d.name, '.forge', 'config.json')) }))
+          .sort((a, b) => b.forge - a.forge || a.name.localeCompare(b.name));
+        return send(res, 200, { path: dir, parent: dirname(dir), forge: existsSync(join(dir, '.forge', 'config.json')), dirs });
+      } catch (err) {
+        return send(res, 404, { error: `cannot read ${dir}: ${err.code || err.message}` });
+      }
+    }
     if (req.method === 'POST' && req.headers['x-forge'] !== '1') return send(res, 403, { error: 'missing X-Forge header' });
     if (req.method === 'POST' && req.url === '/api/validate') {
       const { workflow, name } = await readBody(req);
@@ -123,12 +135,12 @@ const server = createServer(async (req, res) => {
       if (!overwrite && listWorkflows(target).some((w) => w.name === name)) return send(res, 409, { exists: true, error: `${folder} already has a workflow named ${name}` });
       const errors = validateWorkflow(workflow);
       if (errors.length) return send(res, 400, { error: errors.join('; ') });
-      // "folder" is relative to the project that holds the workflow: keep it pointing at the same place.
+      // A relative "path" is relative to the project that holds the workflow: keep it pointing at the same place.
       const copy = { ...workflow };
-      if (copy.folder?.trim()) {
-        const home = resolveFolder(root, copy.folder.trim());
-        if (home === target) delete copy.folder;
-        else copy.folder = relative(target, home) || '.';
+      if (copy.path?.trim()) {
+        const home = resolveFolder(root, copy.path.trim());
+        if (home === target) delete copy.path;
+        else if (!isAbsolute(copy.path.trim()) && !copy.path.trim().startsWith('~')) copy.path = relative(target, home) || '.';
       }
       saveWorkflow(target, name, copy);
       return send(res, 200, { ok: true, warnings: ruleTargetErrors(copy, name, target) });

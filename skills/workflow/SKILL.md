@@ -43,7 +43,7 @@ forge imposes no chain. The user decides every step; you help them express it an
    - `rules`: special cases checked once the step is done, `{ "if": "<situation in words>", "then":
      "switch", "workflow": "<other workflow>", "ask": true|false }` or `{ "if": "…", "then": "stop" }`.
      Ask whether a switch should ask first or happen on its own. A workflow that works on another
-     repository (the backend workflow of a frontend…) gets a top-level `"folder": "<path>"`; forge must
+     repository (the backend workflow of a frontend…) gets a top-level `"path": "<folder>"`; forge must
      be installed there.
 4. Loops: for each "if it fails, fix and re-check": which verdict steps, which fix step (after them),
    how many rounds (1–5).

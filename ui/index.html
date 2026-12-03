@@ -214,6 +214,10 @@
   .rule-card .lbl { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   .rule-card textarea { min-height: 52px; }
   .rule-card .row-end { display: flex; gap: 6px; align-items: center; }
+  .dir-list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+  .dir { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; cursor: pointer; font-size: 13px; }
+  .dir:hover { background: var(--accent-soft); }
+  .dir span:first-of-type { flex: 1; }
   .loop-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; background: var(--panel); }
   .loop-card .row { display: grid; grid-template-columns: 1fr 92px auto; gap: 8px; align-items: end; }
   .stepper { display: grid; grid-template-columns: 28px 1fr 28px; border: 1px solid var(--line); border-radius: 8px; height: 34px; overflow: hidden; }
@@ -432,6 +436,7 @@ const ICONS = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   upload: '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
   share: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5"/>',
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -496,7 +501,7 @@ function clean() {
   if (wf.input && wf.input !== 'ticket') out.input = wf.input;
   if (wf.description) out.description = wf.description;
   if (wf.notes?.trim()) out.notes = wf.notes;
-  if (wf.folder?.trim()) out.folder = wf.folder.trim();
+  if (wf.path?.trim()) out.path = wf.path.trim();
   out.steps = wf.steps.map((s) => {
     const step = { id: s.id, skill: s.skill };
     if (s.args) step.args = s.args;
@@ -1412,7 +1417,7 @@ function addFixStep(checkId, skill) {
   render();
 }
 
-const folderOf = (name) => workflows.find((w) => w.name === name)?.workflow.folder?.trim() || '';
+const folderOf = (name) => workflows.find((w) => w.name === name)?.workflow.path?.trim() || '';
 const otherWorkflows = () => workflows.map((w) => w.name).filter((n) => n !== current && n !== fileName);
 // The "Then" choices of a special case: the other workflows of this project.
 function thenOptions(r) {
@@ -1507,9 +1512,9 @@ function renderWorkflowPanel(ins) {
     <div class="sec"><h4>About</h4>
       <div class="f"><label for="w-file">Name</label><input id="w-file" class="mono" value="${esc(fileName)}">
         <div class="hint">Saved as .forge/workflows/${esc(fileName || '…')}.json. Run it with <code>/forge:run ${isMr() ? '!2345' : '1794'} --workflow ${esc(fileName || '…')}</code>.</div></div>
-      <div class="f"><label for="w-folder">Runs in</label><input id="w-folder" class="mono" value="${esc(wf.folder || '')}" placeholder="this project" list="folder-list" spellcheck="false">
+      <div class="f"><label for="w-folder">Path</label><div style="display:flex;gap:6px"><input id="w-folder" class="mono" style="flex:1" value="${esc(wf.path || '')}" placeholder="this project" list="folder-list" spellcheck="false"><button type="button" class="btn" id="w-browse">Browse…</button></div>
         <datalist id="folder-list">${folders.map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
-        <div class="hint">The repository this workflow works on. Leave empty for this one; for a backend workflow of this frontend, e.g. <code>../backend</code>. forge must be installed there: runs and worktrees go in that repository.</div></div>
+        <div class="hint">The repository this workflow works on. Leave empty for this one. For the backend workflow of this frontend, paste or browse to the backend folder, e.g. <code>/home/me/backend</code>. forge must be installed there: runs and worktrees go in that repository.</div></div>
       <div class="f"><label>Starts from</label>${seg('input', enums.input, ['A ticket', 'A merge request'], wf.input || 'ticket')}
         <div class="hint">${isMr() ? 'For review feedback: give /forge:run a merge request link or !123 and forge picks this workflow.' : 'Give /forge:run a ticket number, key or link.'}</div></div>
       <div class="f switch"><div><label style="margin:0">Default workflow</label><div class="hint">Used when several workflows fit and you don't pass --workflow.</div></div>
@@ -1537,7 +1542,8 @@ function renderWorkflowPanel(ins) {
     </div>`;
   $('#w-desc').addEventListener('input', (e) => { wf.description = e.target.value; changed(false); });
   $('#w-notes').addEventListener('input', (e) => { wf.notes = e.target.value; changed(false); });
-  $('#w-folder').addEventListener('input', (e) => { wf.folder = e.target.value; changed(false); });
+  $('#w-folder').addEventListener('input', (e) => { wf.path = e.target.value; changed(false); });
+  $('#w-browse').addEventListener('click', (e) => browseFolder(e.currentTarget, wf.path || '..', (p) => { wf.path = p; $('#w-folder').value = p; changed(); }));
   $('#w-file').addEventListener('input', (e) => {
     const v = e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
     if (v !== e.target.value) e.target.value = v;
@@ -1581,7 +1587,7 @@ function render() {
 
 function load(source) {
   const copy = JSON.parse(JSON.stringify(source));
-  wf = { version: 2, name: copy.name || '', input: copy.input || wf.input || 'ticket', description: copy.description || '', notes: copy.notes || '', folder: copy.folder || '', steps: copy.steps || [], loops: copy.loops || [], layout: copy.layout || {} };
+  wf = { version: 2, name: copy.name || '', input: copy.input || wf.input || 'ticket', description: copy.description || '', notes: copy.notes || '', path: copy.path || '', steps: copy.steps || [], loops: copy.loops || [], layout: copy.layout || {} };
 }
 
 async function post(url, body) {
@@ -1607,6 +1613,37 @@ function renderSwitcher() {
   $('#sw-new')?.addEventListener('click', () => { menuOpen = false; renderSwitcher(); newWorkflow(); });
   $('#sw-dup')?.addEventListener('click', () => { menuOpen = false; renderSwitcher(); newWorkflow(true); });
   $('#sw-import')?.addEventListener('click', () => { menuOpen = false; renderSwitcher(); importWorkflow(); });
+}
+
+// Pick a folder on this machine; returns its absolute path. Folders where forge is installed come first.
+function browseFolder(anchor, start, pick) {
+  document.querySelector('.picker')?.remove();
+  const el = document.createElement('div');
+  el.className = 'picker rule-pop';
+  document.body.appendChild(el);
+  const close = () => { el.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onKey, true); };
+  const outside = (e) => { if (!el.contains(e.target)) close(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const show = async (path) => {
+    const res = await fetch(`/api/dirs?path=${encodeURIComponent(path)}`);
+    const d = await res.json();
+    if (!res.ok) { toast(d.error); if (path !== '..') show('..'); return; }
+    el.innerHTML = `<div class="picker-head" style="padding:0">Choose the repository</div>
+      <div class="row-end"><button type="button" class="btn ghost icon" data-up title="Parent folder" aria-label="Parent folder">${icon('up')}</button><span class="mono" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;flex:1" title="${esc(d.path)}">${esc(d.path)}</span></div>
+      <div class="dir-list">${d.dirs.map((x) => `<button type="button" class="dir" data-dir="${esc(x.name)}">${icon('folder')}<span>${esc(x.name)}</span>${x.forge ? '<span class="badge ok">forge</span>' : ''}</button>`).join('') || '<p class="muted" style="margin:6px">No sub-folder.</p>'}</div>
+      <div class="hint" style="margin:0">${d.forge ? 'forge is installed here.' : 'forge is not installed in this folder.'}</div>
+      <div class="foot"><button type="button" class="btn ghost" data-c="cancel">Cancel</button><div class="spacer"></div><button type="button" class="btn primary" data-c="pick">Use this folder</button></div>`;
+    el.querySelector('[data-up]').onclick = () => show(d.parent);
+    el.querySelectorAll('[data-dir]').forEach((b) => { b.onclick = () => show(`${d.path}/${b.dataset.dir}`); });
+    el.querySelector('[data-c="cancel"]').onclick = close;
+    el.querySelector('[data-c="pick"]').onclick = () => { close(); pick(d.path); };
+    const r = anchor.getBoundingClientRect();
+    el.style.left = `${Math.max(12, Math.min(r.right - 320, window.innerWidth - 332))}px`;
+    el.style.top = `${Math.max(12, Math.min(r.bottom + 8, window.innerHeight - el.offsetHeight - 12))}px`;
+  };
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('keydown', onKey, true);
+  show(start);
 }
 
 function exportWorkflow() {
@@ -1642,12 +1679,12 @@ function importWorkflow() {
   input.click();
 }
 
-function openCopy(anchor) {
+function openCopy(anchor, folder = folders[0] || '') {
   document.querySelector('.picker')?.remove();
   const el = document.createElement('div');
   el.className = 'picker rule-pop';
   el.innerHTML = `<div class="picker-head" style="padding:0">Copy ${esc(fileName)} to another project</div>
-    <div class="f" style="margin:0"><div class="lbl">Folder of the project</div><input class="mono" data-c="folder" value="${esc(folders[0] || '')}" placeholder="../backend" list="folder-list" spellcheck="false"></div>
+    <div class="f" style="margin:0"><div class="lbl">Folder of the project</div><div style="display:flex;gap:6px"><input class="mono" data-c="folder" style="flex:1" value="${esc(folder)}" placeholder="/home/me/backend" list="folder-list" spellcheck="false"><button type="button" class="btn" data-c="browse">Browse…</button></div></div>
     <div class="f" style="margin:0"><div class="lbl">Name there</div><input class="mono" data-c="name" value="${esc(fileName)}" spellcheck="false"></div>
     <div class="hint" style="margin:0">forge must be installed there. Save first: the copy is what you see now.</div>
     <div class="foot"><button type="button" class="btn ghost" data-c="cancel">Cancel</button><div class="spacer"></div><button type="button" class="btn primary" data-c="go">Copy</button></div>`;
@@ -1659,6 +1696,7 @@ function openCopy(anchor) {
   const outside = (e) => { if (!el.contains(e.target)) close(); };
   document.addEventListener('pointerdown', outside, true);
   el.querySelector('[data-c="cancel"]').onclick = close;
+  el.querySelector('[data-c="browse"]').onclick = () => { const v = el.querySelector('[data-c="folder"]').value.trim(); close(); browseFolder(anchor, v || '..', (p) => openCopy(anchor, p)); };
   el.querySelector('[data-c="go"]').onclick = async () => {
     const folder = el.querySelector('[data-c="folder"]').value.trim(), name = el.querySelector('[data-c="name"]').value.trim();
     let { ok, json } = await post('/api/copy', { folder, name, workflow: clean() });

@@ -130,7 +130,7 @@ function createRun(here, hereConfig, ref, baseOpt, workflowOpt, from = null) {
   const { name: workflowId, workflow } = picked;
   const errors = [...validateWorkflow(workflow), ...ruleTargetErrors(workflow, workflowId, here)];
   if (errors.length) fail(`forge: workflow "${workflowId}" is invalid:\n- ${errors.join('\n- ')}`);
-  // A workflow with a "folder" works on another repository: the run, the worktree, the base branch and
+  // A workflow with a "path" works on another repository: the run, the worktree, the base branch and
   // the checks are that repository's. The run keeps its own copy of the steps, so it needs nothing else.
   const root = workflowHome(here, workflow);
   const elsewhere = root !== here;
