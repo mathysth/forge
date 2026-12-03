@@ -77,7 +77,6 @@
     ]
   },
   "map": {
-    "mapper": "graphify",
     "graphify": {
       "extract": "graphify extract . --code-only",
       "update": "graphify update .",
@@ -89,6 +88,5 @@
     "rules": ".forge/rules",
     "features": ".forge/features",
     "calibration": ".forge/calibration"
-  },
-  "projects": {}
+  }
 }

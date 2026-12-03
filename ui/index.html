@@ -176,7 +176,6 @@
   .empty .ic { width: 40px; height: 40px; margin: 0 auto 12px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
   .empty h3 { margin: 0 0 6px; font-size: 15px; }
   .empty p { margin: 0 0 16px; color: var(--muted); }
-  .loop-label { font: 600 11px ui-sans-serif, system-ui; fill: var(--accent); }
 
   .issues { position: absolute; left: 16px; bottom: 16px; z-index: 5; max-width: 520px; }
   .issues-box { margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); max-height: 40vh; overflow: auto; padding: 6px; }
@@ -581,14 +580,6 @@ function quickAdd(at, anchor) {
   openSkillPicker(r.left + r.width / 2 - 170, r.bottom + 6, (name) => insertStep(at, name), { title: 'Add a step running…', custom: true });
 }
 
-function moveStep(i, d) {
-  const j = i + d;
-  if (j < 0 || j >= wf.steps.length) return;
-  [wf.steps[i], wf.steps[j]] = [wf.steps[j], wf.steps[i]];
-  sel = j;
-  changed();
-}
-
 function moveStepTo(from, at) {
   if (at === from || at === from + 1) return;
   const [step] = wf.steps.splice(from, 1);
@@ -642,10 +633,6 @@ function renameStep(step, newId) {
     delete wf.layout[k];
   }
   wf.loops.forEach((l) => { l.checks = l.checks.map((c) => (c === old ? newId : c)); if (l.fix === old) l.fix = newId; });
-}
-
-function loopsOf(id) {
-  return { checkedBy: wf.loops.filter((l) => l.checks.includes(id)), fixes: wf.loops.filter((l) => l.fix === id) };
 }
 
 // ---------- rendering ----------

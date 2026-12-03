@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { PLUGIN_ROOT } from './config.mjs';
@@ -12,7 +12,6 @@ export const WORKFLOW_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 export const RULE_THEN = ['switch', 'stop'];
 
 const workflowsDir = (root) => join(root, '.forge', 'workflows');
-const legacyPath = (root) => join(root, '.forge', 'workflow.json');
 
 export function workflowFile(root, name) {
   if (!WORKFLOW_NAME.test(name || '')) throw new Error(`invalid workflow name "${name}": lowercase letters, digits, hyphens`);
@@ -31,23 +30,12 @@ export function listWorkflows(root) {
       } catch { /* unreadable file: reported by workflow.mjs check */ }
     }
   }
-  if (existsSync(legacyPath(root)) && !out.some((w) => w.name === 'default')) {
-    out.unshift({ name: 'default', path: legacyPath(root), workflow: JSON.parse(readFileSync(legacyPath(root), 'utf8')) });
-  }
   return out;
-}
-
-export function readWorkflow(root, name) {
-  return listWorkflows(root).find((w) => w.name === name)?.workflow || null;
 }
 
 export function saveWorkflow(root, name, wf) {
   const path = workflowFile(root, name);
   mkdirSync(workflowsDir(root), { recursive: true });
-  if (existsSync(legacyPath(root))) {
-    if (name !== 'default' && !existsSync(workflowFile(root, 'default'))) renameSync(legacyPath(root), workflowFile(root, 'default'));
-    else unlinkSync(legacyPath(root));
-  }
   writeFileSync(path, JSON.stringify(wf, null, 2) + '\n');
   return path;
 }
