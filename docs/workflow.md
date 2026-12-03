@@ -69,11 +69,19 @@ A rule is a situation written in plain words, checked by the agent once the step
 
 - `then: "switch"`: move the run to another workflow of the project, on the same input and base. The
   new run lives in `runs/<id>/<workflow>/` and remembers where it came from. `ask` (default `true`)
-  pauses to ask the user first; `false` switches on its own and tells them.
+  pauses to ask the user first; `false` switches on its own and tells them. When the target workflow
+  has a `folder`, the new run starts in that repository (see below), on the ticket's URL.
 - `then: "stop"`: pause and tell the user what was seen; go on when they say so.
 - The agent records a rule with `run.mjs done <run_dir> <step> --rule <n> --reason "<evidence>"`.
   Only the first matching rule counts. Declining a switch goes on with the current workflow.
 - `workflow.mjs check` and `run.mjs start` refuse a switch to a workflow that does not exist.
+
+## Another repository (folder)
+
+A top-level `"folder": "../backend"` says the workflow works on another repository (relative to the
+project that holds the workflow, absolute, or `~/…`). Run directly or through a switch, its run, its
+worktree, its base branch and its checks are that repository's; forge must be installed there. The
+run keeps its own copy of the steps, so the workflow file does not need to exist in that repository.
 
 ## Loops
 

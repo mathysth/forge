@@ -50,7 +50,7 @@ if (cmd === 'list') {
   }
   let bad = 0;
   for (const t of targets) {
-    const errors = [...validateWorkflow(t.workflow), ...(root ? ruleTargetErrors(t.workflow, t.name, listWorkflows(root).map((w) => w.name)) : [])];
+    const errors = [...validateWorkflow(t.workflow), ...(root ? ruleTargetErrors(t.workflow, t.name, root) : [])];
     if (errors.length) {
       bad++;
       process.stderr.write(`workflow ${t.name} invalid:\n- ${errors.join('\n- ')}\n`);

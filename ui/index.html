@@ -429,6 +429,9 @@ const ICONS = {
   grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  upload: '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
+  share: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5"/>',
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -446,15 +449,15 @@ applyTheme(localStorage.getItem('forge-theme') || 'light');
 $('#theme-btn').addEventListener('click', () => { applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); requestAnimationFrame(drawLoops); });
 
 const PH = {
-  input: ['Ticket', 'Exactly what you gave /forge:run, number or link. For skills that take a ticket, like /ticket or /conformite.'],
-  failed_reports: ["What the checks found", 'The report of each check that failed this round (e.g. what conformite or code-review found). Give it to the step that fixes, like /retours.'],
+  input: ['Ticket', 'Exactly what you gave /forge:run, number or link. For skills that take a ticket, like /ticket or /compliance.'],
+  failed_reports: ["What the checks found", 'The report of each check that failed this round (e.g. what compliance or code-review found). Give it to the step that fixes, like /address-feedback.'],
   ticket_ref: ['Ticket', 'Exactly what you gave /forge:run.'],
   ticket_id: ['Ticket number', 'Only the number, even if you gave a link. For skills that want an id and nothing else.'],
   run_dir: ['Run folder', "Where this run keeps the ticket, the plan and each step's report. forge skills work there; your own skills rarely need it."],
   base: ['Base branch', 'The branch your work starts from (develop, or the one given with --base). For reviews that compare your changes with it, like code-review.'],
   project_root: ['Project folder', 'Full path of the project. Rarely needed.'],
 };
-const EXAMPLE = { failed_reports: '.forge/runs/1794/dev/reports/conformite.1.md', input: '1794', ticket_ref: '1794', ticket_id: '1794', run_dir: '.forge/runs/1794', base: 'develop', project_root: '.' };
+const EXAMPLE = { failed_reports: '.forge/runs/1794/dev/reports/compliance.1.md', input: '1794', ticket_ref: '1794', ticket_id: '1794', run_dir: '.forge/runs/1794', base: 'develop', project_root: '.' };
 const FIXER = /fix|retours|feedback|address|correct/;
 const argsHtml = (a) => esc(a).replace(/\{(\w+)\}/g, (m, k) => (PH[k] ? `<span class="ph">${PH[k][0]}</span>` : m));
 const argsExample = (a) => String(a || '').replace(/\{(\w+)\}/g, (m, k) => EXAMPLE[k] ?? m);
@@ -467,14 +470,14 @@ function defaultArgs(skill) {
   return '';
 }
 
-let enums = {}, skills = [], presets = [], root = '';
+let enums = {}, skills = [], presets = [], root = '', folders = [];
 let workflows = [], defaultName = null, current = null, fileName = 'dev', menuOpen = false;
 const isMr = () => wf.input === 'merge-request';
 function syncInputLabels() {
   PH.input[0] = isMr() ? 'Merge request' : 'Ticket';
   PH.input[1] = isMr()
-    ? 'Exactly what you gave /forge:run, !123 or a link. For skills that take a merge request, like /retours.'
-    : 'Exactly what you gave /forge:run, number or link. For skills that take a ticket, like /ticket or /conformite.';
+    ? 'Exactly what you gave /forge:run, !123 or a link. For skills that take a merge request, like /address-feedback.'
+    : 'Exactly what you gave /forge:run, number or link. For skills that take a ticket, like /ticket or /compliance.';
   PH.ticket_id[0] = isMr() ? 'Run id' : 'Ticket number';
   PH.ticket_id[1] = isMr() ? 'mr- followed by the merge request number. Rarely needed.' : 'Only the number, even if you gave a link. For skills that want an id and nothing else.';
   EXAMPLE.project_root = root || '.';
@@ -482,7 +485,7 @@ function syncInputLabels() {
   EXAMPLE.ticket_ref = EXAMPLE.input;
   EXAMPLE.ticket_id = isMr() ? 'mr-2345' : '1794';
   EXAMPLE.run_dir = `.forge/runs/${EXAMPLE.ticket_id}/${fileName || 'workflow'}`;
-  EXAMPLE.failed_reports = `${EXAMPLE.run_dir}/reports/conformite.1.md`;
+  EXAMPLE.failed_reports = `${EXAMPLE.run_dir}/reports/compliance.1.md`;
 }
 let wf = { version: 2, name: '', description: '', steps: [], loops: [] };
 let sel = -1, tab = 'skills', dirty = false, errors = [], showIssues = false, vTimer = null;
@@ -493,6 +496,7 @@ function clean() {
   if (wf.input && wf.input !== 'ticket') out.input = wf.input;
   if (wf.description) out.description = wf.description;
   if (wf.notes?.trim()) out.notes = wf.notes;
+  if (wf.folder?.trim()) out.folder = wf.folder.trim();
   out.steps = wf.steps.map((s) => {
     const step = { id: s.id, skill: s.skill };
     if (s.args) step.args = s.args;
@@ -837,19 +841,16 @@ function openCaseEditor(i, j, isNew = false) {
     el.innerHTML = `<div class="picker-head" style="padding:0">Special case after <span class="mono">${esc(s.id)}</span></div>
       <div class="f" style="margin:0"><div class="lbl">If</div><textarea data-c="if" placeholder="Describe the situation, e.g. the ticket only touches the backend">${esc(r.if || '')}</textarea></div>
       <div class="f" style="margin:0"><div class="lbl">Then</div><select data-c="then">
-        ${others.map((n) => `<option value="switch:${esc(n)}" ${r.then === 'switch' && r.workflow === n ? 'selected' : ''}>Switch to the workflow ${esc(n)}</option>`).join('')}
-        ${r.then === 'switch' && r.workflow && !others.includes(r.workflow) ? `<option value="switch:${esc(r.workflow)}" selected>Switch to ${esc(r.workflow)} (missing)</option>` : ''}
-        <option value="stop" ${r.then !== 'switch' ? 'selected' : ''}>Stop and tell me</option></select></div>
+        ${thenOptions(r)}</select></div>
       ${r.then === 'switch' ? `<div class="seg" data-c="ask">${[['true', 'Ask me first'], ['false', 'Switch on its own']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${String(r.ask !== false) === v}">${l}</button>`).join('')}</div>` : ''}
-      <div class="hint" style="margin:0">${r.then === 'switch' ? (r.ask !== false ? 'forge pauses and asks you; if you say no, it goes on here.' : 'forge starts the other workflow on the same ticket and tells you.') : 'forge pauses, tells you what it saw, and goes on when you say so.'}${others.length ? '' : ' To switch workflow, create another one first.'}</div>
+      <div class="hint" style="margin:0">${r.then === 'switch' ? (r.ask !== false ? 'forge pauses and asks you; if you say no, it goes on here.' : 'forge starts the other workflow on the same ticket and tells you.') + (folderOf(r.workflow) ? ` It runs in ${esc(folderOf(r.workflow))}, with that project's base branch and worktree.` : '') : 'forge pauses, tells you what it saw, and goes on when you say so.'}${others.length ? '' : ' To switch workflow, create another one first.'}</div>
       <div class="foot"><button type="button" class="btn ghost danger" data-c="del">${icon('trash')}Remove</button><div class="spacer"></div><button type="button" class="btn primary" data-c="done">Done</button></div>`;
     const ta = el.querySelector('[data-c="if"]');
     ta.addEventListener('input', () => { r.if = ta.value; changed(false); renderFlow(); replace(); });
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); close(); } });
     el.querySelector('[data-c="then"]').addEventListener('change', (e) => {
       const v = e.target.value;
-      if (v === 'stop') { r.then = 'stop'; delete r.workflow; delete r.ask; } else { r.then = 'switch'; r.workflow = v.slice(7); if (r.ask === undefined) r.ask = true; }
-      changed(false); renderFlow(); paint(); replace();
+      applyThen(r, v, () => { changed(false); renderFlow(); paint(); replace(); });
     });
     el.querySelectorAll('[data-c="ask"] button').forEach((b) => b.addEventListener('click', () => { r.ask = b.dataset.v === 'true'; changed(false); renderFlow(); paint(); }));
     el.querySelector('[data-c="del"]').addEventListener('click', () => { close(false); removeRule(s, j); });
@@ -882,7 +883,7 @@ function rulesHtml(s, i) {
   return `<div class="rules-side">${s.rules.map((r, j) => { const off = wf.layout?.[`${s.id}#${j}`] || {}; return `<div role="button" tabindex="0" class="rule-node" data-rule-node="${i}:${j}" data-owner="${esc(s.id)}" title="Special case: click to edit, drag to move" style="transform:translate(${off.dx || 0}px,${off.dy || 0}px)">
     <div class="k">If, after this step</div>
     <div class="if ${r.if?.trim() ? '' : 'empty'}">${esc(r.if?.trim() || 'Describe the situation…')}</div>
-    <div class="then">${r.then === 'switch' ? `${icon('route')}Switch to ${esc(r.workflow || '?')}<span class="muted" style="font-weight:500">· ${r.ask === false ? 'on its own' : 'asks you'}</span>` : `${icon('pause')}Stop and tell you`}</div>
+    <div class="then">${r.then === 'switch' ? `${icon('route')}Switch to ${esc(r.workflow || '?')}${folderOf(r.workflow) ? ` in ${esc(folderOf(r.workflow))}` : ''}<span class="muted" style="font-weight:500">· ${r.ask === false ? 'on its own' : 'asks you'}</span>` : `${icon('pause')}Stop and tell you`}</div>
   </div>`; }).join('')}</div>`;
 }
 
@@ -1411,7 +1412,24 @@ function addFixStep(checkId, skill) {
   render();
 }
 
+const folderOf = (name) => workflows.find((w) => w.name === name)?.workflow.folder?.trim() || '';
 const otherWorkflows = () => workflows.map((w) => w.name).filter((n) => n !== current && n !== fileName);
+// The "Then" choices of a special case: the other workflows of this project.
+function thenOptions(r) {
+  const opt = (value, label, on) => `<option value="${esc(value)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
+  const here = otherWorkflows();
+  const sw = r.then === 'switch';
+  let html = here.map((n) => opt(`switch:${n}`, `Switch to the workflow ${n}${folderOf(n) ? ` (in ${folderOf(n)})` : ''}`, sw && r.workflow === n)).join('');
+  if (sw && r.workflow && !here.includes(r.workflow)) html += opt(`switch:${r.workflow}`, `Switch to ${r.workflow} (missing)`, true);
+  return `${html}${opt('stop', 'Stop and tell me', !sw)}`;
+}
+
+function applyThen(r, v, done) {
+  if (v === 'stop') { r.then = 'stop'; delete r.workflow; delete r.ask; return done(); }
+  r.then = 'switch'; r.workflow = v.slice(7);
+  if (r.ask === undefined) r.ask = true;
+  done();
+}
 
 function notesSection(s) {
   const others = otherWorkflows();
@@ -1424,9 +1442,7 @@ function notesSection(s) {
       ${rules.map((r, j) => `<div class="rule-card" data-rule="${j}">
         <div><div class="lbl">If</div><textarea data-rk="if" placeholder="Describe the situation, e.g. the ticket only touches the backend">${esc(r.if || '')}</textarea></div>
         <div><div class="lbl">Then</div><div class="row-end"><select data-rk="then" style="flex:1">
-          ${others.map((n) => `<option value="switch:${esc(n)}" ${r.then === 'switch' && r.workflow === n ? 'selected' : ''}>Switch to the workflow ${esc(n)}</option>`).join('')}
-          ${r.then === 'switch' && r.workflow && !others.includes(r.workflow) ? `<option value="switch:${esc(r.workflow)}" selected>Switch to ${esc(r.workflow)} (missing)</option>` : ''}
-          <option value="stop" ${r.then !== 'switch' ? 'selected' : ''}>Stop and tell me</option></select>
+          ${thenOptions(r)}</select>
           <button type="button" class="btn ghost icon danger" data-rule-del title="Remove this case" aria-label="Remove this case">${icon('trash')}</button></div></div>
         ${r.then === 'switch' ? `<div><div class="lbl">Before switching</div><div class="seg" data-rule-ask>${[['true', 'Ask me first'], ['false', 'Switch on its own']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${String(r.ask !== false) === v}">${l}</button>`).join('')}</div>
           <div class="hint">${r.ask !== false ? 'forge pauses and asks you. If you say no, it goes on with this workflow.' : 'forge starts the other workflow right away on the same ' + (isMr() ? 'merge request' : 'ticket') + ' and base branch, and tells you in one line.'}</div></div>`
@@ -1450,8 +1466,7 @@ function bindNotes(s, ins) {
     card.querySelector('[data-rk="if"]').addEventListener('input', (e) => { r.if = e.target.value; changed(false); renderFlow(); });
     card.querySelector('[data-rk="then"]').addEventListener('change', (e) => {
       const v = e.target.value;
-      if (v === 'stop') { r.then = 'stop'; delete r.workflow; delete r.ask; } else { r.then = 'switch'; r.workflow = v.slice(7); if (r.ask === undefined) r.ask = true; }
-      changed();
+      applyThen(r, v, () => changed());
     });
     card.querySelectorAll('[data-rule-ask] button').forEach((b) => b.addEventListener('click', () => { r.ask = b.dataset.v === 'true'; changed(); }));
     card.querySelector('[data-rule-del]').addEventListener('click', () => removeRule(s, Number(card.dataset.rule)));
@@ -1472,7 +1487,7 @@ function loopSection(s) {
       <div class="f"><label for="f-fixby">Then run</label><select id="f-fixby"><option value="">Nothing, just report it</option>
         ${later.length ? `<optgroup label="A step already in this workflow">${later.map((x) => `<option value="${esc(x.id)}" ${loop?.fix === x.id ? 'selected' : ''}>${esc(x.id)} (${esc(x.skill)})</option>`).join('')}</optgroup>` : ''}
         <optgroup label="A new step running…">${[...skills].sort((a, b) => FIXER.test(b.name) - FIXER.test(a.name)).map((k) => `<option value="new:${esc(k.name)}">${esc(k.name)}</option>`).join('')}</optgroup></select>
-      <div class="hint">${loop ? `When this check fails, <b>${esc(loop.fix)}</b> runs with what it found (<span class="ph">${esc(PH.failed_reports[0])}</span>), then this check runs again.` : 'Pick the skill that fixes what this check finds, e.g. /retours. It gets the check\'s report, fixes, then the check runs again.'} You can also drag the ● on the card onto a step.</div></div>
+      <div class="hint">${loop ? `When this check fails, <b>${esc(loop.fix)}</b> runs with what it found (<span class="ph">${esc(PH.failed_reports[0])}</span>), then this check runs again.` : 'Pick the skill that fixes what this check finds, e.g. /forge:fix. It gets the check\'s report, fixes, then the check runs again.'} You can also drag the ● on the card onto a step.</div></div>
       ${loop ? maxField(loop) : ''}</div>`;
   }
   const loop = wf.loops.find((l) => l.fix === s.id);
@@ -1492,6 +1507,9 @@ function renderWorkflowPanel(ins) {
     <div class="sec"><h4>About</h4>
       <div class="f"><label for="w-file">Name</label><input id="w-file" class="mono" value="${esc(fileName)}">
         <div class="hint">Saved as .forge/workflows/${esc(fileName || '…')}.json. Run it with <code>/forge:run ${isMr() ? '!2345' : '1794'} --workflow ${esc(fileName || '…')}</code>.</div></div>
+      <div class="f"><label for="w-folder">Runs in</label><input id="w-folder" class="mono" value="${esc(wf.folder || '')}" placeholder="this project" list="folder-list" spellcheck="false">
+        <datalist id="folder-list">${folders.map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
+        <div class="hint">The repository this workflow works on. Leave empty for this one; for a backend workflow of this frontend, e.g. <code>../backend</code>. forge must be installed there: runs and worktrees go in that repository.</div></div>
       <div class="f"><label>Starts from</label>${seg('input', enums.input, ['A ticket', 'A merge request'], wf.input || 'ticket')}
         <div class="hint">${isMr() ? 'For review feedback: give /forge:run a merge request link or !123 and forge picks this workflow.' : 'Give /forge:run a ticket number, key or link.'}</div></div>
       <div class="f switch"><div><label style="margin:0">Default workflow</label><div class="hint">Used when several workflows fit and you don't pass --workflow.</div></div>
@@ -1500,7 +1518,9 @@ function renderWorkflowPanel(ins) {
         <div class="hint">For you and for forge when it picks a workflow. Not given to the steps.</div></div>
       <div class="f"><label for="w-notes">Notes for every step</label><textarea id="w-notes" placeholder="e.g. Never touch the legacy/ folder. Write reports in French.">${esc(wf.notes || '')}</textarea>
         <div class="hint">Given to the agent at every step of this workflow, before the step's own notes.</div></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">${wf.steps.length ? `<button class="btn" id="w-dup">${icon('copy')}Duplicate</button>` : ''}
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${wf.steps.length ? `<button class="btn" id="w-dup">${icon('copy')}Duplicate</button>
+        <button class="btn" id="w-copy" title="Install a copy of this workflow in another project">${icon('share')}Copy to a project</button>
+        <button class="btn" id="w-export" title="Download it as a file, to send to a colleague (forge add <file>)">${icon('download')}Export</button>` : ''}
       ${current ? `<button class="btn danger" id="w-delete">${icon('trash')}Delete this workflow</button>` : ''}</div>
     </div>
     <div class="sec"><h4>Retry loops <button class="btn ghost" id="add-loop" style="height:26px">${icon('plus')}Add</button></h4>
@@ -1517,6 +1537,7 @@ function renderWorkflowPanel(ins) {
     </div>`;
   $('#w-desc').addEventListener('input', (e) => { wf.description = e.target.value; changed(false); });
   $('#w-notes').addEventListener('input', (e) => { wf.notes = e.target.value; changed(false); });
+  $('#w-folder').addEventListener('input', (e) => { wf.folder = e.target.value; changed(false); });
   $('#w-file').addEventListener('input', (e) => {
     const v = e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
     if (v !== e.target.value) e.target.value = v;
@@ -1525,6 +1546,8 @@ function renderWorkflowPanel(ins) {
   ins.querySelectorAll('[data-seg="input"] button').forEach((b) => b.addEventListener('click', () => { wf.input = b.dataset.v; syncInputLabels(); changed(); }));
   $('#w-default')?.addEventListener('click', async () => { await post('/api/default', { name: current }); toast(`${current} is now the default workflow`); render(); });
   $('#w-dup')?.addEventListener('click', () => newWorkflow(true));
+  $('#w-export')?.addEventListener('click', exportWorkflow);
+  $('#w-copy')?.addEventListener('click', (e) => openCopy(e.currentTarget));
   $('#w-delete')?.addEventListener('click', async () => {
     if (!confirm(`Delete the workflow "${current}"? Its file is removed.`)) return;
     await post('/api/delete', { name: current });
@@ -1558,7 +1581,7 @@ function render() {
 
 function load(source) {
   const copy = JSON.parse(JSON.stringify(source));
-  wf = { version: 2, name: copy.name || '', input: copy.input || wf.input || 'ticket', description: copy.description || '', notes: copy.notes || '', steps: copy.steps || [], loops: copy.loops || [], layout: copy.layout || {} };
+  wf = { version: 2, name: copy.name || '', input: copy.input || wf.input || 'ticket', description: copy.description || '', notes: copy.notes || '', folder: copy.folder || '', steps: copy.steps || [], loops: copy.loops || [], layout: copy.layout || {} };
 }
 
 async function post(url, body) {
@@ -1577,11 +1600,76 @@ function renderSwitcher() {
       ${workflows.map((w) => `<button class="menu-item ${w.name === current ? 'on' : ''}" data-open="${esc(w.name)}" role="menuitem">${icon((w.workflow.input || 'ticket') === 'merge-request' ? 'loop' : 'file')}
         <span><b>${esc(w.name)}</b><small>${inputLabel(w.workflow)} · ${(w.workflow.steps || []).length} steps</small></span>${w.name === defaultName ? '<span class="star">default</span>' : ''}</button>`).join('') || '<p class="muted" style="padding:6px 8px;margin:0">None saved yet.</p>'}
       <hr>${wf.steps.length ? `<button class="menu-item" id="sw-dup" role="menuitem">${icon('copy')}<span><b style="font-family:inherit">Duplicate ${esc(fileName || 'this workflow')}</b><small>A copy under a new name, to change without touching this one</small></span></button>` : ''}
-      <button class="menu-item" id="sw-new" role="menuitem">${icon('plus')}<span><b style="font-family:inherit">New workflow</b><small>e.g. one for review feedback on a merge request</small></span></button></div>` : '');
+      <button class="menu-item" id="sw-new" role="menuitem">${icon('plus')}<span><b style="font-family:inherit">New workflow</b><small>e.g. one for review feedback on a merge request</small></span></button>
+      <button class="menu-item" id="sw-import" role="menuitem">${icon('upload')}<span><b style="font-family:inherit">Import a workflow</b><small>A .json file a colleague exported</small></span></button></div>` : '');
   $('#sw-btn').addEventListener('click', (e) => { e.stopPropagation(); menuOpen = !menuOpen; renderSwitcher(); });
   el.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => { menuOpen = false; openWorkflow(b.dataset.open); }));
   $('#sw-new')?.addEventListener('click', () => { menuOpen = false; renderSwitcher(); newWorkflow(); });
   $('#sw-dup')?.addEventListener('click', () => { menuOpen = false; renderSwitcher(); newWorkflow(true); });
+  $('#sw-import')?.addEventListener('click', () => { menuOpen = false; renderSwitcher(); importWorkflow(); });
+}
+
+function exportWorkflow() {
+  const name = fileName || 'workflow';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...clean(), name }, null, 2) + '\n'], { type: 'application/json' }));
+  a.download = `${name}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast(`${name}.json downloaded. To install it: forge add ${name}.json, or Import in the editor`);
+}
+
+function importWorkflow() {
+  if (dirty && !confirm('Discard the unsaved changes of this workflow?')) return;
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.json,application/json';
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { return toast(`${file.name} is not a workflow (not JSON)`); }
+    let name = String(data.name || file.name.replace(/\.json$/, '')).toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+    while (workflows.some((w) => w.name === name) || !/^[a-z][a-z0-9-]{0,39}$/.test(name)) {
+      name = prompt(workflows.some((w) => w.name === name) ? `A workflow named ${name} already exists. Name for the imported one:` : 'Name for the imported workflow (lowercase letters, digits, dashes):', `${name}-imported`.replace(/^[^a-z]+/, ''));
+      if (!name) return;
+      name = name.trim().toLowerCase();
+    }
+    const { ok, json } = await post('/api/save', { name, workflow: data });
+    if (!ok) return toast(`Not imported: ${(json.errors || [json.error]).join('; ')}`);
+    openWorkflow(name, true);
+    toast(`${name} imported`);
+  };
+  input.click();
+}
+
+function openCopy(anchor) {
+  document.querySelector('.picker')?.remove();
+  const el = document.createElement('div');
+  el.className = 'picker rule-pop';
+  el.innerHTML = `<div class="picker-head" style="padding:0">Copy ${esc(fileName)} to another project</div>
+    <div class="f" style="margin:0"><div class="lbl">Folder of the project</div><input class="mono" data-c="folder" value="${esc(folders[0] || '')}" placeholder="../backend" list="folder-list" spellcheck="false"></div>
+    <div class="f" style="margin:0"><div class="lbl">Name there</div><input class="mono" data-c="name" value="${esc(fileName)}" spellcheck="false"></div>
+    <div class="hint" style="margin:0">forge must be installed there. Save first: the copy is what you see now.</div>
+    <div class="foot"><button type="button" class="btn ghost" data-c="cancel">Cancel</button><div class="spacer"></div><button type="button" class="btn primary" data-c="go">Copy</button></div>`;
+  document.body.appendChild(el);
+  const r = anchor.getBoundingClientRect();
+  el.style.left = `${Math.max(12, Math.min(r.left, window.innerWidth - 332))}px`;
+  el.style.top = `${Math.max(12, Math.min(r.bottom + 8, window.innerHeight - el.offsetHeight - 12))}px`;
+  const close = () => { el.remove(); document.removeEventListener('pointerdown', outside, true); };
+  const outside = (e) => { if (!el.contains(e.target)) close(); };
+  document.addEventListener('pointerdown', outside, true);
+  el.querySelector('[data-c="cancel"]').onclick = close;
+  el.querySelector('[data-c="go"]').onclick = async () => {
+    const folder = el.querySelector('[data-c="folder"]').value.trim(), name = el.querySelector('[data-c="name"]').value.trim();
+    let { ok, json } = await post('/api/copy', { folder, name, workflow: clean() });
+    if (json.exists) {
+      if (!confirm(`${json.error}. Replace it?`)) return;
+      ({ ok, json } = await post('/api/copy', { folder, name, workflow: clean(), overwrite: true }));
+    }
+    if (!ok) return toast(json.error);
+    close();
+    toast(json.warnings.length ? `Copied to ${folder}, but there: ${json.warnings.join('; ')}` : `${name} copied to ${folder}`);
+  };
 }
 
 function openWorkflow(name, force = false) {
@@ -1723,7 +1811,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); 
 
 (async () => {
   const state = await (await fetch('/api/state')).json();
-  enums = state.enums; skills = state.skills; presets = state.presets; root = state.root;
+  enums = state.enums; skills = state.skills; presets = state.presets; root = state.root; folders = state.folders || [];
   $('#project').textContent = root.split('/').filter(Boolean).pop() || root;
   $('#project').title = root;
   $('#skill-list').innerHTML = skills.map((s) => `<option value="${esc(s.name)}">`).join('');

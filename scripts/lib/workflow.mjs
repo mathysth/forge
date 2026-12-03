@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { PLUGIN_ROOT } from './config.mjs';
 
 export const STOP_VALUES = ['never', 'if-questions', 'always'];
@@ -85,6 +85,7 @@ export function validateWorkflow(wf) {
   if (wf.version !== 2) errors.push('version must be 2');
   if (wf.input !== undefined && !INPUT_VALUES.includes(wf.input)) errors.push(`input must be ${INPUT_VALUES.join(' | ')}`);
   if (wf.notes !== undefined && typeof wf.notes !== 'string') errors.push('notes must be text');
+  if (wf.folder !== undefined && typeof wf.folder !== 'string') errors.push('folder must be the path of a repository');
   if (!Array.isArray(wf.steps) || wf.steps.length === 0) errors.push('steps must be a non-empty array');
   const steps = Array.isArray(wf.steps) ? wf.steps : [];
   const index = new Map();
@@ -139,15 +140,27 @@ export function validateWorkflow(wf) {
   return errors;
 }
 
-// A rule can only switch to another workflow of the same project; checked apart from validateWorkflow
-// so a workflow can be saved before the one it points to exists.
-export function ruleTargetErrors(wf, name, known) {
+// "folder": the repository a workflow works on, when it is not this project (e.g. "../backend" for the
+// backend workflow of a frontend). Relative to this project, absolute, or starting with "~/".
+export function resolveFolder(root, folder) {
+  return resolve(root, String(folder).replace(/^~(?=\/|$)/, homedir()));
+}
+
+export const workflowHome = (root, wf) => (wf?.folder?.trim() ? resolveFolder(root, wf.folder.trim()) : root);
+
+// What a workflow points to outside itself: its folder, and the workflows its special cases switch to.
+// Checked apart from validateWorkflow so a workflow can be saved before the one it points to exists.
+export function ruleTargetErrors(wf, name, root) {
   const errors = [];
+  if (!root) return errors;
+  const home = workflowHome(root, wf);
+  if (home !== root && !existsSync(join(home, '.forge', 'config.json'))) errors.push(`it runs in ${wf.folder}, where forge is not installed: run forge install there`);
+  const here = listWorkflows(root).map((w) => w.name);
   for (const s of wf?.steps || []) {
     for (const r of s.rules || []) {
       if (r.then !== 'switch') continue;
       if (r.workflow === name) errors.push(`step ${s.id}: a rule switches to this same workflow`);
-      else if (!known.includes(r.workflow)) errors.push(`step ${s.id}: a rule switches to "${r.workflow}", which does not exist`);
+      else if (!here.includes(r.workflow)) errors.push(`step ${s.id}: a rule switches to "${r.workflow}", which does not exist`);
     }
   }
   return errors;

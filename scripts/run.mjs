@@ -10,10 +10,10 @@
 //   run.mjs resume <run_dir>          clear an "always" stop after the user said go on
 //   run.mjs status <run_dir>
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { findProjectRoot, loadConfig } from './lib/config.mjs';
-import { listWorkflows, pickWorkflow, ruleTargetErrors, validateWorkflow } from './lib/workflow.mjs';
+import { pickWorkflow, ruleTargetErrors, validateWorkflow, workflowHome } from './lib/workflow.mjs';
 
 function fail(msg) {
   process.stderr.write(`${msg}\n`);
@@ -38,6 +38,26 @@ function branchExists(root, name) {
   return [name, `origin/${name}`].some((r) => {
     try { execFileSync('git', ['rev-parse', '--verify', '--quiet', r], { cwd: root, stdio: 'ignore' }); return true; } catch { return false; }
   });
+}
+
+// One worktree per ticket, detached at the base: the step that implements creates the branch in it,
+// like it would in a normal checkout. Files listed in worktree.copy (.env…) come from the main checkout.
+function ensureWorktree(root, config, id, base) {
+  const path = resolve(root, config.worktree.dir || '.forge/worktrees', id);
+  if (existsSync(path)) return { path, created: false };
+  let ref = base;
+  try { execFileSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${base}`], { cwd: root, stdio: 'ignore' }); } catch { ref = `origin/${base}`; }
+  try {
+    execFileSync('git', ['worktree', 'add', '--detach', path, ref], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch (err) {
+    fail(`forge: cannot create the worktree ${relative(root, path)} from ${ref}: ${String(err.stderr || err.message).trim()}`);
+  }
+  for (const f of config.worktree.copy || []) {
+    if (!existsSync(join(root, f)) || existsSync(join(path, f))) continue;
+    mkdirSync(dirname(join(path, f)), { recursive: true });
+    copyFileSync(join(root, f), join(path, f));
+  }
+  return { path, created: true };
 }
 
 function runIdFromRef(ref) {
@@ -88,9 +108,10 @@ function stopMessage(awaiting, runDir) {
   }
   if (awaiting.type === 'switch') {
     const why = `Rule of step "${awaiting.step}": "${awaiting.if}" (${awaiting.reason}).`;
+    const target = `the workflow "${awaiting.workflow}"`;
     return awaiting.ask
-      ? `${why} Ask the user whether to switch to the workflow "${awaiting.workflow}". Yes: run "run.mjs switch ${runDir}" and continue with the run_dir it returns. No: run "run.mjs resume ${runDir}" and go on with this workflow.`
-      : `${why} Tell the user in one line that you switch to the workflow "${awaiting.workflow}", run "run.mjs switch ${runDir}" and continue with the run_dir it returns.`;
+      ? `${why} Ask the user whether to switch to ${target}. Yes: run "run.mjs switch ${runDir}" and continue with the run_dir it returns (if its project_root is another repository, cd into its worktree, or its project_root if none, and run its setup if the worktree was created). No: run "run.mjs resume ${runDir}" and go on with this workflow.`
+      : `${why} Tell the user in one line that you switch to ${target}, run "run.mjs switch ${runDir}" and continue with the run_dir it returns (if its project_root is another repository, cd into its worktree, or its project_root if none, and run its setup if the worktree was created).`;
   }
   if (awaiting.type === 'rule') {
     return `Rule of step "${awaiting.step}": "${awaiting.if}" (${awaiting.reason}). Tell the user and wait. Run "run.mjs resume ${runDir}" only after they explicitly say to go on.`;
@@ -103,26 +124,33 @@ function cmdStart(ref, baseOpt, workflowOpt) {
   out(createRun(root, loadConfig(root), ref, baseOpt, workflowOpt));
 }
 
-function createRun(root, config, ref, baseOpt, workflowOpt, from = null) {
-  const picked = pickWorkflow(root, config, { name: workflowOpt, ref });
+function createRun(here, hereConfig, ref, baseOpt, workflowOpt, from = null) {
+  const picked = pickWorkflow(here, hereConfig, { name: workflowOpt, ref });
   if (picked.error) fail(`forge: ${picked.error}`);
   const { name: workflowId, workflow } = picked;
-  const errors = [...validateWorkflow(workflow), ...ruleTargetErrors(workflow, workflowId, listWorkflows(root).map((w) => w.name))];
+  const errors = [...validateWorkflow(workflow), ...ruleTargetErrors(workflow, workflowId, here)];
   if (errors.length) fail(`forge: workflow "${workflowId}" is invalid:\n- ${errors.join('\n- ')}`);
+  // A workflow with a "folder" works on another repository: the run, the worktree, the base branch and
+  // the checks are that repository's. The run keeps its own copy of the steps, so it needs nothing else.
+  const root = workflowHome(here, workflow);
+  const elsewhere = root !== here;
+  const config = elsewhere ? loadConfig(root) : hereConfig;
 
   const id = runIdFromRef(ref);
   const runDirAbs = resolve(root, config.paths.runs, id, workflowId);
-  const runDir = relative(root, runDirAbs);
+  // Steps run inside the worktree, so they need a path that works from there.
+  const runDir = config.worktree?.enabled || elsewhere ? runDirAbs : relative(root, runDirAbs);
 
   if (existsSync(join(runDirAbs, 'state.json'))) {
     const state = readState(runDirAbs);
-    return { run_dir: runDir, project_root: root, resumed: true, ticket_id: id, base: state.base, workflow: state.workflow_id, awaiting: state.awaiting, switched_to: state.switched_to };
+    return { run_dir: runDir, project_root: root, resumed: true, ticket_id: id, base: state.base, workflow: state.workflow_id, worktree: state.worktree ? { path: state.worktree, created: false } : undefined, awaiting: state.awaiting, switched_to: state.switched_to };
   }
 
   mkdirSync(join(runDirAbs, 'reports'), { recursive: true });
   const base = baseOpt || config.branch.base;
   if (baseOpt && !branchExists(root, baseOpt)) fail(`forge: base branch "${baseOpt}" not found locally or on origin (git fetch?)`);
-  const vars = { input: ref, ticket_ref: ref, ticket_id: id, run_dir: runDir, base, project_root: root };
+  const worktree = config.worktree?.enabled ? ensureWorktree(root, config, id, base) : null;
+  const vars = { input: ref, ticket_ref: ref, ticket_id: id, run_dir: runDir, base, project_root: worktree?.path || root };
   const state = {
     ticket_ref: ref,
     ticket_id: id,
@@ -130,6 +158,7 @@ function createRun(root, config, ref, baseOpt, workflowOpt, from = null) {
     workflow_id: workflowId,
     workflow_name: workflow.name || workflowId,
     notes: workflow.notes || '',
+    worktree: worktree?.path || null,
     switched_from: from,
     created_at: new Date().toISOString(),
     awaiting: null,
@@ -153,14 +182,15 @@ function createRun(root, config, ref, baseOpt, workflowOpt, from = null) {
     })),
   };
   writeState(runDirAbs, state);
-  return { run_dir: runDir, project_root: root, resumed: false, ticket_id: id, base, workflow: workflowId, switched_from: from, steps: state.steps.map((s) => `${s.id}:${s.status}`) };
+  const wt = worktree ? { path: worktree.path, created: worktree.created, setup: worktree.created ? config.worktree.setup || '' : '' } : undefined;
+  return { run_dir: runDir, project_root: root, resumed: false, ticket_id: id, base, workflow: workflowId, worktree: wt, switched_from: from, steps: state.steps.map((s) => `${s.id}:${s.status}`) };
 }
 
 function cmdNext(runDirArg) {
   const runDir = resolve(projectRoot(), runDirArg);
   const state = readState(runDir);
   if (state.switched_to) {
-    out({ done: true, run_dir: runDirArg, switched_to: state.switched_to, message: `This run moved to the workflow "${state.switched_to.workflow}": continue with ${state.switched_to.run_dir}.` });
+    out({ done: true, run_dir: runDirArg, switched_to: state.switched_to, message: `This run moved to the workflow "${state.switched_to.workflow}": continue with ${state.switched_to.run_dir}${state.switched_to.project && state.switched_to.project !== projectRoot() ? `, from the project ${state.switched_to.project}` : ''}.` });
     return;
   }
   if (state.awaiting) {
@@ -286,9 +316,16 @@ function cmdSwitch(runDirArg) {
   const runDir = resolve(root, runDirArg);
   const state = readState(runDir);
   if (state.awaiting?.type !== 'switch') fail('run is not waiting on a workflow switch');
-  const from = { workflow: state.workflow_id, run_dir: runDirArg, step: state.awaiting.step, if: state.awaiting.if, reason: state.awaiting.reason };
-  const next = createRun(root, loadConfig(root), state.ticket_ref, state.base, state.awaiting.workflow, from);
-  state.switched_to = { workflow: next.workflow, run_dir: next.run_dir, at: new Date().toISOString() };
+  const from = { project: root, workflow: state.workflow_id, run_dir: runDir, step: state.awaiting.step, if: state.awaiting.if, reason: state.awaiting.reason };
+  const config = loadConfig(root);
+  const target = pickWorkflow(root, config, { name: state.awaiting.workflow });
+  if (target.error) fail(`forge: ${target.error}`);
+  // In another repository, the base is that repository's, and the ticket goes by its URL so that "123"
+  // is not read as an issue of the other project.
+  const elsewhere = workflowHome(root, target.workflow) !== root;
+  const ticket = elsewhere && existsSync(join(runDir, 'ticket.json')) ? JSON.parse(readFileSync(join(runDir, 'ticket.json'), 'utf8')) : {};
+  const next = createRun(root, config, ticket.url || state.ticket_ref, elsewhere ? undefined : state.base, state.awaiting.workflow, from);
+  state.switched_to = { project: next.project_root, workflow: next.workflow, run_dir: next.run_dir, at: new Date().toISOString() };
   state.awaiting = null;
   writeState(runDir, state);
   out({ ok: true, ...next });
@@ -299,6 +336,7 @@ function cmdStatus(runDirArg) {
   out({
     ticket: state.ticket_id,
     base: state.base,
+    worktree: state.worktree || undefined,
     workflow: state.workflow_id || state.workflow_name,
     awaiting: state.awaiting,
     switched_from: state.switched_from || undefined,

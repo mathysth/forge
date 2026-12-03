@@ -10,7 +10,8 @@ Inputs: `<run_dir>/contract.json`, `plan.md`, `decisions.md`, `.forge/rules/`, `
 Output: code changes in the working tree and `<run_dir>/progress.md`.
 
 1. Branch: the base is the run's `base` (`<run_dir>/state.json`; it can differ per ticket, e.g. a
-   release branch), else `branch.base`. If the current branch is that base, create a branch from it:
+   release branch), else `branch.base`. If the current branch is that base, or HEAD is detached
+   (a forge worktree starts detached at the base), create a branch from it:
    if `branch.pattern` is `tracker`, use `branch` from `ticket.json` (the name the tracker suggests),
    otherwise expand the pattern (`{id}`, `{slug}` from the ticket title, lowercase, ascii, hyphens).
    If you are already on another branch, stay on it. If the working

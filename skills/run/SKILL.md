@@ -26,11 +26,18 @@ run from the project root.
      `branch.base` and the user says the ticket starts from it (release or hotfix branch). Otherwise the
      configured `branch.base` is used. If the ticket text names a target branch different from the
      run's base, stop after intake and ask which one to use.
+   - `project_root` different from the current project: the workflow runs in another repository (its
+     `folder`). Work from there (its worktree if any, as below), not from here.
    - No `.forge/config.json`: tell the user to run `/forge:init`. No workflow: tell them to create one
      with `/forge:workflow` or the web editor. Invalid workflow: show the errors. Then stop.
    - `status <ref>` argument: run `start` with the same ref and workflow to get the `run_dir` (it resumes,
      it does not restart), then `run.mjs status <run_dir>`, report it, nothing else.
-2. Read `project.report_language` in `.forge/config.json`: every message to the user is in that
+2. Worktree: if `start` returned `worktree`, the ticket is worked on in that separate checkout and
+   the user's main checkout must stay untouched. `cd` into `worktree.path` before the first step and
+   run every command, edit every file and invoke every step from there. If `worktree.created` is true
+   and `worktree.setup` is not empty, run it there first (it installs dependencies; allow it several
+   minutes). Tell fresh subagents to work only inside that path. `run_dir` is then absolute.
+3. Read `project.report_language` in `.forge/config.json`: every message to the user is in that
    language. Code, identifiers and commit messages stay in English.
 
 ## Loop
@@ -64,6 +71,7 @@ Fresh-context prompt:
 
 ```
 You are running step "<step id>" of forge run <run_dir>.
+[worktree] Work only inside <worktree path>: it is the checkout of this ticket.
 Invoke the skill `<skill>` with arguments `<args>` and follow it completely.
 [notes] The user's instructions for this step, which win over the skill's defaults: <notes>
 [rules] Then say whether one of these situations is clearly true, with one sentence of evidence:
@@ -88,7 +96,11 @@ what lets any skill be used as a check.
   tell the user the situation and the evidence, and ask whether to switch. Yes: run
   `run.mjs switch <run_dir>`, then continue the loop with the `run_dir` it returns (same input, same
   base). No: `run.mjs resume <run_dir>` and go on. With `ask: false`, tell the user in one line and
-  run `run.mjs switch <run_dir>` straight away.
+  run `run.mjs switch <run_dir>` straight away. When the target workflow runs in another repository
+  (its `folder`, e.g. the backend of a frontend), the switch returns that repository's `project_root`,
+  base and `worktree`: `cd` into the worktree (or `project_root`), run its `setup` if `created`, as in Start,
+  then go on from there; `run.mjs` finds the project from the working directory. Leave the first
+  project's worktree as it is and mention both paths at the end.
 - `awaiting.type = "rule"`: a special case says to stop. Tell the user the situation and the
   evidence, and wait. `run.mjs resume <run_dir>` only after they explicitly say to go on.
 - `awaiting.type = "confirm"`: summarise what the step produced in a few lines (for a report step, the
@@ -107,3 +119,5 @@ what lets any skill be used as a check.
 - A failing script or hook is information: fix the cause. Never edit `state.json`, `contract.json`
   or `ticket.json` by hand.
 - Between steps, one short progress line (step, verdict). No narration.
+- With a worktree, end by giving its path: the user reviews and commits from there, and removes it
+  with `git worktree remove <path>` once the branch is merged.

@@ -103,6 +103,7 @@ forge fetches ticket 123, creates the branch the ticket suggests, runs each step
 | `forge ui [--port N]` | Open the workflow editor in your browser (default port `4747`, bound to `127.0.0.1` only). |
 | `forge check` | Validate `.forge/config.json` and every workflow of the project. |
 | `forge doctor` | Show which tools forge can use here: Claude CLI, plugin, tracker access, Graphify, config, workflows, code map. |
+| `forge add <file\|url> [--name N] [--force]` | Install a workflow someone exported. |
 
 Without a global install, prefix with `npx github:mathysth/forge`, e.g. `npx github:mathysth/forge ui`.
 
@@ -231,8 +232,13 @@ When execution reaches the `fix` step: if one of the `checks` failed and fewer t
 - **Notes** are passed to the agent every time the step runs (workflow-level `notes` come first).
 - **Special cases** are checked by the agent **once the step is done**, from what it actually saw. A case applies only on clear evidence, and the agent must say what it saw.
   - `then: "switch"` moves the run to another workflow of the project, on the same ticket and base branch. `ask: true` (default) pauses and asks you first; if you say no, the current workflow goes on. `ask: false` switches on its own and tells you in one line. The new run remembers where it came from.
+  - If the target workflow **runs in another repository** (see below), the switch goes there.
   - `then: "stop"` pauses and tells you what was seen; it goes on when you say so.
 - `forge check` and `run.mjs start` refuse a switch to a workflow that does not exist.
+
+### A workflow for another repository
+
+Set **Runs in** on a workflow (`"folder": "../backend"` in its file) when it works on another repository, for example the backend workflow of a frontend. The path is relative to the project holding the workflow, absolute, or starts with `~/`. Whether you run it directly or a special case switches to it, forge starts the run in that repository, with its base branch, checks and worktree, on the ticket's URL so it finds the same issue. forge must be installed there; the workflow file does not have to be.
 
 ### Several workflows
 
@@ -245,6 +251,11 @@ Which one a run uses:
 3. else the project default (`workflows.default` in `config.json`, set from the editor).
 
 Each run has its own folder: `.forge/runs/<id>/<workflow>/`.
+
+### Copy and share a workflow
+
+- **Into another of your projects**: **Copy to a project** in the editor, then the folder (`../backend`). A `folder` setting is adjusted so it still points at the same repository.
+- **With a colleague**: **Export** downloads `<name>.json`. They install it with `forge add <name>.json` (or a URL, GitHub links work), or **Import a workflow** in the editor's workflow menu. `--name` keeps both if the name is taken, `--force` replaces. forge lists the skills it uses that are not forge's, so they can install them.
 
 ### Templates
 
@@ -269,6 +280,8 @@ Pick one in the editor (*Templates* tab) or during `forge install`, then make it
 3. **Checks** write a report starting with `verdict: pass|fail|blocked`, followed by evidence (command and output, request and status, or `file:line`).
 4. **Pauses** happen only where the workflow says: questions you must answer, a step marked `stop: always`, a special case. Your answers go to `decisions.md`.
 5. **End**: the report step writes `final.md`. You review and commit yourself; forge never commits or pushes.
+
+Worktrees: with `worktree.enabled`, `run.mjs start` creates `.forge/worktrees/<id>` from the base (detached), copies `worktree.copy` files into it, and the orchestrator runs `worktree.setup` there, then works only inside it. A switch within the project keeps the same worktree; a switch to a workflow that runs in another repository creates the worktree there. Remove it with `git worktree remove <path>` once the branch is merged.
 
 Branches: by default forge uses the branch name the tracker suggests (GitLab, Linear), else `<id>-<slug>`. Use `--base` when a ticket starts from another branch than the configured base.
 
@@ -301,6 +314,9 @@ In MCP mode the script hands over to the agent (scripts cannot call MCP tools): 
 | `tickets.source` | Main tracker: `gitlab`, `github`, `linear`, `jira` or `file`. |
 | `tickets.<source>.via` | `cli`, `api` or `mcp`, plus `repo`, `team`, `base_url`, env var names, `mcp_server`. |
 | `branch.base` | Default branch new work starts from (overridable per run with `--base`). |
+| `worktree.enabled` | `true`: each ticket is worked on in its own git worktree, `<worktree.dir>/<ticket id>` (default `.forge/worktrees/`), created detached at the base; your checkout is never touched. Asked during `forge install`, off by default. |
+| `worktree.copy` | Untracked files copied from your checkout into each new worktree, e.g. `[".env"]`. |
+| `worktree.setup` | Command run in each new worktree before the first step, e.g. `npm ci`. |
 | `branch.pattern` | `tracker` (use the branch name the ticket suggests) or a pattern like `{id}-{slug}`. |
 | `checks.on_edit` | Commands run after each edit of a matching file: `[{ "match": "\\.(ts|vue)$", "run": "npx eslint {file}", "timeout": 60 }]`. |
 | `checks.verify` | Commands the checks run on the whole change (lint, type-check, tests). |
@@ -345,6 +361,7 @@ Hooks shipped with the plugin, **active only in projects that have `.forge/confi
   calibration/         examples that calibrate the evaluators
   tickets/             tickets as markdown files (file tracker only)
   runs/                per-run state (ignored by git)
+  worktrees/           one checkout per ticket, if worktrees are on (ignored by git)
 graphify-out/          code map (ignored by git)
 ```
 
@@ -379,7 +396,7 @@ The skills call these; you rarely need them, but they help when debugging. Run t
 | `done <run_dir> <step> [--verdict pass\|fail\|blocked] [--report path] [--rule n --reason "…"]` | Record a finished step (and a special case that applies). |
 | `answered <run_dir>` | Clear a questions pause once the answers are in `decisions.md`. |
 | `resume <run_dir>` | Clear a pause after you said to go on (or declined a switch). |
-| `switch <run_dir>` | Start the workflow a special case switches to, on the same input and base. |
+| `switch <run_dir>` | Start the workflow a special case switches to: same input and base, or, for a workflow that runs in another repository, there with its own base and worktree. |
 | `status <run_dir>` | Steps, verdicts, loop rounds, pauses, switches. |
 
 **`workflow.mjs`**: workflows
@@ -424,6 +441,7 @@ The skills call these; you rarely need them, but they help when debugging. Run t
 | `no .forge/config.json found` | Run `forge install` (or `/forge:init`) in the project root. |
 | `several workflows start from a ticket` | Pass `--workflow <name>`, or mark one as default in the editor. |
 | `a rule switches to "x", which does not exist` | Create workflow `x`, or change the special case. |
+| `…where forge is not installed` | Run `forge install` in that other project. |
 | Ticket fetch exits with code 3 | The tracker is set to `via: mcp`: the agent fetches through the MCP server; check that the server is connected in Claude Code. |
 | A tool is missing | `forge doctor` lists what forge found and how to install the rest. |
 
@@ -453,6 +471,6 @@ No build step, and a single runtime dependency (`@clack/prompts`, for the instal
 
 ## Credits
 
-- Anthropic engineering posts on harnesses for long-running agents.
-- Lauren Tan's *pstack*.
-- Graphify, for code maps.
+- Anthropic engineering: [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [Harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps).
+- Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack).
+- [Graphify](https://github.com/safishamsi/graphify), for code maps.

@@ -3,10 +3,10 @@
 //   node <forge>/scripts/ui.mjs [--port 4747]
 // Listens on 127.0.0.1 only. Writes go through the same validation as workflow.mjs.
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { PLUGIN_ROOT, findProjectRoot } from './lib/config.mjs';
-import { CONTEXT_VALUES, INPUT_VALUES, PLACEHOLDERS, STOP_VALUES, WHEN_VALUES, WORKFLOW_NAME, deleteWorkflow, listPresets, listSkills, listWorkflows, ruleTargetErrors, saveWorkflow, validateWorkflow } from './lib/workflow.mjs';
+import { CONTEXT_VALUES, INPUT_VALUES, PLACEHOLDERS, STOP_VALUES, WHEN_VALUES, WORKFLOW_NAME, deleteWorkflow, listPresets, listSkills, listWorkflows, resolveFolder, ruleTargetErrors, saveWorkflow, validateWorkflow } from './lib/workflow.mjs';
 
 const portArg = process.argv.indexOf('--port');
 const port = portArg > -1 ? Number(process.argv[portArg + 1]) : 4747;
@@ -55,6 +55,17 @@ function readBody(req) {
   });
 }
 
+// Folders next to this project where forge is installed, offered when linking one.
+function folderSuggestions() {
+  try {
+    return readdirSync(dirname(root), { withFileTypes: true })
+      .filter((d) => d.isDirectory() && join(dirname(root), d.name) !== root && existsSync(join(dirname(root), d.name, '.forge', 'config.json')))
+      .map((d) => relative(root, join(dirname(root), d.name)));
+  } catch {
+    return [];
+  }
+}
+
 const server = createServer(async (req, res) => {
   if (!allowedHosts.has(req.headers.host)) return send(res, 403, { error: 'forbidden host' });
   try {
@@ -67,6 +78,7 @@ const server = createServer(async (req, res) => {
         ...workflowsState(),
         skills: listSkills(root),
         presets: listPresets(),
+        folders: folderSuggestions(),
         enums: { context: CONTEXT_VALUES, stop: STOP_VALUES, when: WHEN_VALUES, placeholders: PLACEHOLDERS, input: INPUT_VALUES },
       });
     }
@@ -79,7 +91,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && req.headers['x-forge'] !== '1') return send(res, 403, { error: 'missing X-Forge header' });
     if (req.method === 'POST' && req.url === '/api/validate') {
       const { workflow, name } = await readBody(req);
-      return send(res, 200, { errors: [...validateWorkflow(workflow), ...ruleTargetErrors(workflow, name, listWorkflows(root).map((w) => w.name))] });
+      return send(res, 200, { errors: [...validateWorkflow(workflow), ...ruleTargetErrors(workflow, name, root)] });
     }
     if (req.method === 'POST' && req.url === '/api/save') {
       const { name, previous, workflow } = await readBody(req);
@@ -101,6 +113,25 @@ const server = createServer(async (req, res) => {
       deleteWorkflow(root, name);
       if (readConfig().workflows?.default === name) setDefault(null);
       return send(res, 200, { ok: true, ...workflowsState() });
+    }
+    if (req.method === 'POST' && req.url === '/api/copy') {
+      const { folder, name, workflow, overwrite } = await readBody(req);
+      const target = resolveFolder(root, String(folder || '').trim());
+      if (!String(folder || '').trim() || target === root) return send(res, 400, { error: 'give the folder of another project' });
+      if (!existsSync(join(target, '.forge', 'config.json'))) return send(res, 400, { error: `forge is not installed in ${folder}: run forge install there first` });
+      if (!WORKFLOW_NAME.test(name || '')) return send(res, 400, { error: 'the name takes lowercase letters, digits and dashes' });
+      if (!overwrite && listWorkflows(target).some((w) => w.name === name)) return send(res, 409, { exists: true, error: `${folder} already has a workflow named ${name}` });
+      const errors = validateWorkflow(workflow);
+      if (errors.length) return send(res, 400, { error: errors.join('; ') });
+      // "folder" is relative to the project that holds the workflow: keep it pointing at the same place.
+      const copy = { ...workflow };
+      if (copy.folder?.trim()) {
+        const home = resolveFolder(root, copy.folder.trim());
+        if (home === target) delete copy.folder;
+        else copy.folder = relative(target, home) || '.';
+      }
+      saveWorkflow(target, name, copy);
+      return send(res, 200, { ok: true, warnings: ruleTargetErrors(copy, name, target) });
     }
     if (req.method === 'POST' && req.url === '/api/default') {
       const { name } = await readBody(req);

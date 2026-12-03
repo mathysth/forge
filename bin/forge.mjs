@@ -4,6 +4,7 @@
 //   forge ui [--port N]     open the workflow editor
 //   forge check             validate .forge/config.json and the project's workflows
 //   forge doctor            show which tools forge can use here
+//   forge add <file|url>    install a workflow someone shared with you
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -73,8 +74,17 @@ function detect(root) {
   if (deps['vue-tsc']) verify.push({ name: 'vue-typecheck', run: 'npx vue-tsc --noEmit' });
   if (composerDeps['phpstan/phpstan']) verify.push({ name: 'phpstan', run: 'vendor/bin/phpstan analyse --no-progress' });
 
+  // What a fresh worktree needs to run: untracked env files and a dependency install.
+  const envFiles = ['.env', '.env.local', '.env.development.local', '.env.test.local'].filter((f) => existsSync(join(root, f)));
+  let setup = '';
+  if (existsSync(join(root, 'pnpm-lock.yaml'))) setup = 'pnpm install --frozen-lockfile';
+  else if (existsSync(join(root, 'yarn.lock'))) setup = 'yarn install --frozen-lockfile';
+  else if (existsSync(join(root, 'package-lock.json'))) setup = 'npm ci';
+  else if (existsSync(join(root, 'package.json'))) setup = 'npm install';
+  if (existsSync(join(root, 'composer.json'))) setup = [setup, 'composer install'].filter(Boolean).join(' && ');
+
   const repoPath = remote.replace(/\.git$/, '').replace(/^.*?[:/]([^/:]+\/.+)$/, '$1').replace(/^\/+/, '');
-  return { tracker, remote, repoPath, base, url, onEdit, verify };
+  return { tracker, remote, repoPath, base, url, onEdit, verify, envFiles, setup };
 }
 
 function addIgnore(file, lines) {
@@ -150,6 +160,7 @@ function defaultPlan(d) {
     principles: ['solid'],
     guard: true,
     storage: 'local',
+    worktree: { enabled: false, copy: d.envFiles, setup: d.setup },
   };
 }
 
@@ -171,6 +182,7 @@ function describe(plan) {
     ['Checks', [...plan.onEdit.map((k) => `${toolName(k.run)} after each edit`), ...plan.verify.map((k) => `${k.name} before review`)].join(', ') || 'none detected'],
     ['Principles', plan.principles.length ? plan.principles.map((x) => x.toUpperCase()).join(', ') : 'none'],
     ['Guardrails', plan.guard ? "agents can't push, reset --hard, rebase…" : 'off'],
+    ['Worktrees', plan.worktree.enabled ? `one per ticket in .forge/worktrees/${plan.worktree.setup ? `, then ${plan.worktree.setup}` : ''}` : 'off, tickets are worked on in this checkout'],
     ['forge files', plan.storage === 'local' ? '.forge/ stays on your machine (git exclude)' : '.forge/ committed, runs ignored'],
     ['Code map', has('graphify') ? 'Graphify, built locally' : 'skipped (Graphify not installed)'],
   ];
@@ -193,6 +205,18 @@ async function askTracker(name) {
   if (name === 'jira') t.base_url = await text({ message: 'Jira URL', placeholder: 'https://your-team.atlassian.net' });
   if (name === 'linear') t.team = await text({ message: 'Linear team key (optional)', placeholder: 'ENG' });
   return t;
+}
+
+// Asked on every interactive install, even when the detected setup is kept.
+async function askWorktree(plan) {
+  plan.worktree.enabled = await confirm({
+    message: 'Work on each ticket in its own git worktree (.forge/worktrees/<ticket>), so this checkout is never touched?',
+    initialValue: plan.worktree.enabled,
+  });
+  if (!plan.worktree.enabled) return;
+  plan.worktree.setup = (await text({ message: 'Command that installs dependencies in a new worktree (empty: none)', initialValue: plan.worktree.setup, placeholder: 'npm ci' })) || '';
+  const copy = await text({ message: 'Untracked files to copy into each worktree, comma-separated (empty: none)', initialValue: plan.worktree.copy.join(', '), placeholder: '.env' });
+  plan.worktree.copy = String(copy || '').split(',').map((f) => f.trim()).filter(Boolean);
 }
 
 async function customize(plan, d) {
@@ -281,6 +305,7 @@ function writeSetup(root, plan) {
     project: { name: basename(root), report_language: plan.lang },
     tickets,
     branch: { base: plan.base, pattern: plan.pattern },
+    worktree: { enabled: plan.worktree.enabled, dir: '.forge/worktrees', copy: plan.worktree.copy, setup: plan.worktree.setup },
     checks: { on_edit: plan.onEdit, verify: plan.verify },
     principles: plan.principles,
     runtime: plan.runtime,
@@ -293,8 +318,8 @@ function writeSetup(root, plan) {
     addIgnore(exclude, ['.forge/', 'graphify-out/']);
     return 'Wrote .forge/config.json (kept out of git via .git/info/exclude)';
   }
-  addIgnore(join(root, '.gitignore'), ['.forge/runs/', 'graphify-out/']);
-  return 'Wrote .forge/config.json (.forge/runs/ and graphify-out/ added to .gitignore)';
+  addIgnore(join(root, '.gitignore'), ['.forge/runs/', '.forge/worktrees/', 'graphify-out/']);
+  return 'Wrote .forge/config.json (.forge/runs/, .forge/worktrees/ and graphify-out/ added to .gitignore)';
 }
 
 async function installPlugin(plugin) {
@@ -378,6 +403,7 @@ async function install() {
       if (go) break;
       await customize(plan, d);
     }
+    if (!YES) await askWorktree(plan);
     p.log.success(writeSetup(root, plan));
   }
   await installPlugin(plugin);
@@ -385,6 +411,46 @@ async function install() {
   const openEditor = await chooseWorkflow(root);
   p.outro(`Done. In Claude Code: ${c.bold('/forge:run <ticket>')}  ${c.dim('· forge ui to edit the workflow · forge doctor to check tools')}`);
   if (openEditor) await startEditor(root);
+}
+
+async function addWorkflow() {
+  const root = gitRoot() || process.cwd();
+  if (!existsSync(join(root, '.forge', 'config.json'))) {
+    console.log(c.red('No .forge/config.json. Run forge install first.'));
+    process.exit(1);
+  }
+  const { WORKFLOW_NAME, listWorkflows, ruleTargetErrors, saveWorkflow, validateWorkflow } = await import('../scripts/lib/workflow.mjs');
+  const src = argv[argv.indexOf('add') + 1];
+  if (!src || src.startsWith('-')) {
+    console.log('usage: forge add <file|url> [--name <name>] [--force]');
+    process.exit(1);
+  }
+  let text;
+  if (/^https?:\/\//.test(src)) {
+    const url = src.replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\//, 'https://raw.githubusercontent.com/$1/');
+    const res = await fetch(url);
+    if (!res.ok) { console.log(c.red(`Cannot download ${url}: HTTP ${res.status}`)); process.exit(1); }
+    text = await res.text();
+  } else {
+    if (!existsSync(resolve(src))) { console.log(c.red(`No file ${src}`)); process.exit(1); }
+    text = readFileSync(resolve(src), 'utf8');
+  }
+  let wf;
+  try { wf = JSON.parse(text); } catch { console.log(c.red(`${src} is not a workflow (not JSON)`)); process.exit(1); }
+  const nameIdx = argv.indexOf('--name');
+  const name = (nameIdx > -1 ? argv[nameIdx + 1] : wf.name || basename(src).replace(/\.json$/, '')).toLowerCase();
+  if (!WORKFLOW_NAME.test(name)) { console.log(c.red(`"${name}" is not a valid workflow name: use --name with lowercase letters, digits and dashes`)); process.exit(1); }
+  const errors = validateWorkflow(wf);
+  if (errors.length) { console.log(c.red(`Not installed, the workflow is invalid:\n- ${errors.join('\n- ')}`)); process.exit(1); }
+  if (listWorkflows(root).some((w) => w.name === name) && !argv.includes('--force')) {
+    console.log(c.yellow(`A workflow named ${name} already exists. Use --name <other> to keep both, or --force to replace it.`));
+    process.exit(1);
+  }
+  const path = saveWorkflow(root, name, wf);
+  console.log(c.green(`✓ workflow ${name} installed in ${path.replace(root + '/', '')}`));
+  const missing = [...new Set((wf.steps || []).map((s) => s.skill))].filter((k) => !k.startsWith('forge:'));
+  if (missing.length) console.log(c.dim(`  It uses these skills, install them if you don't have them: ${missing.join(', ')}`));
+  for (const w of ruleTargetErrors(wf, name, root)) console.log(c.yellow(`  ! ${w}`));
 }
 
 function check() {
@@ -421,6 +487,7 @@ function doctor() {
     line(existsSync(join(root, '.forge', 'config.json')), '.forge/config.json', 'forge install');
     const wfs = JSON.parse(run(process.execPath, [join(SCRIPTS, 'workflow.mjs'), 'list'], { cwd: root }) || '[]');
     line(wfs.length > 0, `workflows: ${wfs.map((w) => `${w.name}${w.default ? ' (default)' : ''}`).join(', ') || 'none'}`, '/forge:workflow or forge ui');
+    if (cfg?.worktree?.enabled) line(true, `worktrees: one per ticket in ${cfg.worktree.dir || '.forge/worktrees'}`, cfg.worktree.setup ? `then ${cfg.worktree.setup}` : '');
     line(existsSync(join(root, 'graphify-out', 'graph.json')), 'graphify-out/graph.json', 'graphify extract . --code-only');
   }
 }
@@ -436,12 +503,14 @@ switch (cmd) {
   }
   case 'check': check(); break;
   case 'doctor': doctor(); break;
+  case 'add': await addWorkflow(); break;
   default:
     console.log(`forge — project harness for coding agents
 
   forge install [--yes]   set up forge in the current project (--yes: detected defaults)
   forge ui [--port N]     open the workflow editor in your browser
   forge check             validate .forge/config.json and the project's workflows
-  forge doctor            show which tools forge can use here`);
+  forge doctor            show which tools forge can use here
+  forge add <file|url>    install a workflow someone shared with you (--name, --force)`);
 }
 process.exit(0);

@@ -33,7 +33,8 @@ Claude Code goes through every step in order, sends the reviews to fresh agents 
 | **Runs your chain, not ours** | Use any skill as a step: forge's, your own `/ticket` or `/review`, another plugin's. |
 | **Honest reviews** | Checks run in a fresh agent that only sees the ticket and the diff, so it judges the result, not the effort. |
 | **Fixes, then re-checks** | A failed check sends its report to a fix step, then runs again. You set the maximum, so it never loops forever. |
-| **Handles the odd ticket** | "If it only touches the backend, switch to my back-only workflow, but ask me first." Written in plain words. |
+| **Handles the odd ticket** | "If it's a backend ticket, switch to my backend workflow, in the backend repo, but ask me first." Written in plain words. |
+| **Leaves your checkout alone** | Optional: each ticket gets its own git worktree in `.forge/worktrees/`, with your `.env` and dependencies. Run several tickets side by side. |
 | **Keeps its hands off git** | Blocks `push`, `reset --hard`, `rebase`… and runs your linters after every edit. |
 | **Works with your tracker** | GitLab, GitHub, Linear, Jira, or plain markdown files. |
 
@@ -91,6 +92,7 @@ forge install            # set up forge in this project
 forge ui                 # edit your workflows in the browser
 forge check              # validate the config and every workflow
 forge doctor             # which tools forge can use here
+forge add flow.json      # install a workflow a colleague exported
 ```
 
 ```
@@ -113,6 +115,7 @@ forge doctor             # which tools forge can use here
   config.json      what install detected: tracker, branches, checks
   workflows/       your workflows, one file each
   runs/            one folder per ticket: the ticket, reports, final.md
+  worktrees/       one checkout per ticket, if you turned worktrees on
 ```
 
 By default it stays on your machine (git-excluded); `forge install` can also set it up to be shared with your team.
@@ -130,4 +133,8 @@ By default it stays on your machine (git-excluded); `forge install` can also set
 
 [docs/reference.md](docs/reference.md) has everything else: the workflow format, placeholders, special cases, trackers, every config key, the guardrails and the scripts behind it all.
 
-forge borrows ideas from Anthropic's posts on harnesses for long-running agents and from Lauren Tan's *pstack*, and can use Graphify to give agents a map of your code.
+forge borrows ideas from:
+
+- Anthropic's engineering posts [Effective harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) and [Harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps);
+- Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack);
+- and it can use [Graphify](https://github.com/safishamsi/graphify) to give agents a map of your code.
