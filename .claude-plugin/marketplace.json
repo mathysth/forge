@@ -1,0 +1,16 @@
+{
+  "name": "forge",
+  "owner": {
+    "name": "mathysth"
+  },
+  "metadata": {
+    "description": "forge: a project harness for coding agents."
+  },
+  "plugins": [
+    {
+      "name": "forge",
+      "source": "./plugins/forge",
+      "description": "Project harness for coding agents: ticket intake from any tracker, contract-first planning, fresh-context evaluators, pluggable workflow steps, mechanical guardrails and a lessons-to-rules loop."
+    }
+  ]
+}

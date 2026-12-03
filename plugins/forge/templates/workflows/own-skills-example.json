@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "name": "Example: your own skills",
+  "description": "Shows how to plug existing skills: replace my-* with skill names installed on your machine.",
+  "steps": [
+    { "id": "intake",     "skill": "forge:intake",     "args": "{ticket_ref} {run_dir}", "context": "main",  "stop": "never" },
+    { "id": "build",      "skill": "my-ticket",        "args": "{ticket_id}",            "context": "main",  "stop": "if-questions" },
+    { "id": "compliance", "skill": "my-compliance",    "args": "{ticket_id}",            "context": "fresh", "stop": "never", "verdict": true },
+    { "id": "review",     "skill": "code-review",      "args": "{base}",                 "context": "fresh", "stop": "never", "verdict": true },
+    { "id": "address",    "skill": "my-review-fixes",  "args": "{run_dir}/reports",      "context": "main",  "stop": "never" },
+    { "id": "browser",    "skill": "my-browser-test",  "args": "{ticket_id}",            "context": "fresh", "stop": "never", "verdict": true, "when": "runtime" },
+    { "id": "address-ui", "skill": "my-review-fixes",  "args": "{run_dir}/reports",      "context": "main",  "stop": "never" },
+    { "id": "handoff",    "skill": "forge:report",     "args": "{run_dir}",              "context": "main",  "stop": "always" }
+  ],
+  "loops": [
+    { "id": "code",    "checks": ["compliance", "review"], "fix": "address",    "max": 1 },
+    { "id": "browser", "checks": ["browser"],              "fix": "address-ui", "max": 1 }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "description": "forge guardrails: blocked git commands, protected run artifacts, per-file checks after edits. Inactive in projects without .forge/config.json.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/check-edited.mjs\"", "timeout": 180 }
+        ]
+      }
+    ]
+  }
+}

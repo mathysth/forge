@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "name": "Minimal",
+  "description": "Ticket → implementation → one fresh check with a single fix round → report.",
+  "steps": [
+    { "id": "intake",    "skill": "forge:intake",    "args": "{ticket_ref} {run_dir}", "context": "main",  "stop": "never" },
+    { "id": "implement", "skill": "forge:implement", "args": "{run_dir}",              "context": "main",  "stop": "never" },
+    { "id": "verify",    "skill": "forge:verify",    "args": "{run_dir}",              "context": "fresh", "stop": "never", "verdict": true },
+    { "id": "fix",       "skill": "forge:fix",       "args": "{run_dir}",              "context": "main",  "stop": "never" },
+    { "id": "report",    "skill": "forge:report",    "args": "{run_dir}",              "context": "main",  "stop": "always" }
+  ],
+  "loops": [
+    { "id": "quality", "checks": ["verify"], "fix": "fix", "max": 1 }
+  ]
+}

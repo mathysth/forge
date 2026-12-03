@@ -1,0 +1,16 @@
+{
+  "name": "forge-harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "forge: project harness for coding agents (Claude Code plugin + CLI)",
+  "type": "module",
+  "bin": {
+    "forge": "plugins/forge/bin/forge.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0"
+  }
+}
