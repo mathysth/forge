@@ -10,7 +10,6 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO_ROOT = resolve(PLUGIN_ROOT, '..', '..');
 const SCRIPTS = join(PLUGIN_ROOT, 'scripts');
 const argv = process.argv.slice(2);
 const YES = argv.includes('--yes') || argv.includes('-y');
@@ -116,7 +115,7 @@ function startEditor(root, port = 4747) {
 
 // ---------- install ----------
 let p;
-const MARKETPLACE = existsSync(join(REPO_ROOT, '.git')) ? REPO_ROOT : 'mathysth/forge';
+const MARKETPLACE = existsSync(join(PLUGIN_ROOT, '.git')) ? PLUGIN_ROOT : 'mathysth/forge';
 const TRACKERS = { gitlab: 'GitLab', github: 'GitHub', linear: 'Linear', jira: 'Jira', file: 'Markdown files' };
 const CLI = { gitlab: 'glab', github: 'gh' };
 

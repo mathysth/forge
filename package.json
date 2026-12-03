@@ -5,7 +5,7 @@
   "description": "forge: project harness for coding agents (Claude Code plugin + CLI)",
   "type": "module",
   "bin": {
-    "forge": "plugins/forge/bin/forge.mjs"
+    "forge": "bin/forge.mjs"
   },
   "engines": {
     "node": ">=18"

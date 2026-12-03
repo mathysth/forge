@@ -474,19 +474,19 @@ The skills call these; you rarely need them, but they help when debugging. Run t
 ## Repository layout
 
 ```
-.claude-plugin/marketplace.json   marketplace entry (this repo is its own marketplace)
-package.json                      the forge CLI (bin: forge)
-plugins/forge/
-  .claude-plugin/plugin.json      plugin manifest
-  bin/forge.mjs                   CLI: install, ui, check, doctor
-  skills/<name>/SKILL.md          forge:* skills
-  agents/evaluator.md             forge:evaluator, the read-only reviewer
-  hooks/                          git guard and per-edit checks
-  scripts/                        run, workflow, ticket, contract, principles, ui (+ lib/)
-  ui/index.html                   the web editor (single file, no build)
-  templates/                      config, workflow templates, ticket/rule/feature templates
-  principles/solid.md             shipped design principles
-  docs/workflow.md                workflow reference
+.claude-plugin/
+  marketplace.json    marketplace entry: this repository is both the marketplace and the plugin
+  plugin.json         plugin manifest
+package.json          the forge CLI (bin: forge)
+bin/forge.mjs         CLI: install, ui, check, doctor
+skills/<name>/        forge:* skills (SKILL.md)
+agents/evaluator.md   forge:evaluator, the read-only reviewer
+hooks/                git guard and per-edit checks
+scripts/              run, workflow, ticket, contract, principles, ui (+ lib/)
+ui/index.html         the web editor (single file, no build)
+templates/            config, workflow templates, ticket/rule/feature templates
+principles/solid.md   shipped design principles
+docs/workflow.md      workflow reference
 ```
 
 No build step, and a single runtime dependency (`@clack/prompts`, for the installer).
