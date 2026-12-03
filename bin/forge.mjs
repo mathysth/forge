@@ -76,17 +76,11 @@ function detect(root) {
   if (deps['vue-tsc']) verify.push({ name: 'vue-typecheck', run: 'npx vue-tsc --noEmit' });
   if (composerDeps['phpstan/phpstan']) verify.push({ name: 'phpstan', run: 'vendor/bin/phpstan analyse --no-progress' });
 
-  // What a fresh worktree needs to run: untracked env files and a dependency install.
+  // Untracked files a fresh worktree needs. The install command is the user's: there is no way to guess it.
   const envFiles = ['.env', '.env.local', '.env.development.local', '.env.test.local'].filter((f) => existsSync(join(root, f)));
-  let setup = '';
-  if (existsSync(join(root, 'pnpm-lock.yaml'))) setup = 'pnpm install --frozen-lockfile';
-  else if (existsSync(join(root, 'yarn.lock'))) setup = 'yarn install --frozen-lockfile';
-  else if (existsSync(join(root, 'package-lock.json'))) setup = 'npm ci';
-  else if (existsSync(join(root, 'package.json'))) setup = 'npm install';
-  if (existsSync(join(root, 'composer.json'))) setup = [setup, 'composer install'].filter(Boolean).join(' && ');
 
   const repoPath = remote.replace(/\.git$/, '').replace(/^.*?[:/]([^/:]+\/.+)$/, '$1').replace(/^\/+/, '');
-  return { tracker, remote, repoPath, base, url, onEdit, verify, envFiles, setup };
+  return { tracker, remote, repoPath, base, url, onEdit, verify, envFiles };
 }
 
 function addIgnore(file, lines) {
@@ -162,7 +156,7 @@ function defaultPlan(d) {
     principles: ['solid'],
     guard: true,
     storage: 'local',
-    worktree: { enabled: false, copy: d.envFiles, setup: d.setup },
+    worktree: { enabled: false, copy: d.envFiles, setup: '' },
   };
 }
 
@@ -216,7 +210,7 @@ async function askWorktree(plan) {
     initialValue: plan.worktree.enabled,
   });
   if (!plan.worktree.enabled) return;
-  plan.worktree.setup = (await text({ message: 'Command that installs dependencies in a new worktree (empty: none)', initialValue: plan.worktree.setup, placeholder: 'npm ci' })) || '';
+  plan.worktree.setup = (await text({ message: 'Command to run in each new worktree, e.g. to install dependencies (empty: none)', initialValue: plan.worktree.setup, placeholder: 'composer install' })) || '';
   const copy = await text({ message: 'Untracked files to copy into each worktree, comma-separated (empty: none)', initialValue: plan.worktree.copy.join(', '), placeholder: '.env' });
   plan.worktree.copy = String(copy || '').split(',').map((f) => f.trim()).filter(Boolean);
 }
@@ -324,6 +318,30 @@ function writeSetup(root, plan) {
   return 'Wrote .forge/config.json (.forge/runs/, .forge/worktrees/ and graphify-out/ added to .gitignore)';
 }
 
+// Runs a command without blocking, so the spinner keeps moving, and shows the elapsed time and the
+// command's last output line: a long step must not look like a crash.
+function runWithSpinner(s, label, bin, args, opts = {}) {
+  return new Promise((done) => {
+    const started = Date.now();
+    let out = '', last = '';
+    const show = () => {
+      const secs = Math.round((Date.now() - started) / 1000);
+      s.message(`${label} ${c.dim(`${secs}s${last ? ` · ${last.slice(0, 60)}` : ''}`)}`);
+    };
+    const timer = setInterval(show, 1000);
+    const child = spawn(bin, args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'] });
+    const onData = (d) => {
+      out += d;
+      const line = String(d).split(/\r?\n|\r/).map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim()).filter(Boolean).pop();
+      if (line) { last = line; show(); }
+    };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    child.on('error', (err) => { clearInterval(timer); done({ status: 1, output: err.message }); });
+    child.on('close', (status) => { clearInterval(timer); done({ status, output: out }); });
+  });
+}
+
 async function installPlugin(plugin) {
   if (!has('claude')) return p.log.warn(`Claude Code CLI not found. Later, in Claude Code: /plugin marketplace add ${MARKETPLACE}, then /plugin install forge@forge`);
   if (plugin) return p.log.success('forge plugin already in Claude Code');
@@ -331,10 +349,10 @@ async function installPlugin(plugin) {
   if (!(await confirm({ message: 'Add the forge plugin to Claude Code (all your projects)?', initialValue: true }))) return;
   const s = p.spinner();
   s.start('Installing the forge plugin');
-  const add = spawnSync('claude', ['plugin', 'marketplace', 'add', MARKETPLACE], { encoding: 'utf8' });
-  const inst = add.status === 0 ? spawnSync('claude', ['plugin', 'install', 'forge@forge', '--scope', 'user'], { encoding: 'utf8' }) : add;
+  const add = await runWithSpinner(s, 'Installing the forge plugin', 'claude', ['plugin', 'marketplace', 'add', MARKETPLACE]);
+  const inst = add.status === 0 ? await runWithSpinner(s, 'Installing the forge plugin', 'claude', ['plugin', 'install', 'forge@forge', '--scope', 'user']) : add;
   if (inst.status === 0) s.stop('forge plugin installed (restart open Claude Code sessions)');
-  else s.error(`Plugin install failed: ${(inst.stderr || inst.stdout || '').trim().split('\n').slice(-3).join(' ')}`);
+  else s.error(`Plugin install failed: ${inst.output.trim().split('\n').slice(-3).join(' ')}`);
 }
 
 async function buildMap(root) {
@@ -342,10 +360,11 @@ async function buildMap(root) {
   if (existsSync(join(root, 'graphify-out', 'graph.json'))) return p.log.success('Code map already built (graphify-out/)');
   if (!YES && !(await confirm({ message: 'Build the code map with Graphify now? (local, nothing leaves your machine)', initialValue: true }))) return;
   const s = p.spinner();
+  p.log.info(c.dim('This can take a few minutes on a large repository.'));
   s.start('Mapping the code with Graphify');
-  const r = spawnSync('graphify', ['extract', '.', '--code-only'], { cwd: root, encoding: 'utf8' });
+  const r = await runWithSpinner(s, 'Mapping the code with Graphify', 'graphify', ['extract', '.', '--code-only'], { cwd: root });
   if (r.status === 0) s.stop('Code map built (graphify-out/)');
-  else s.error(`Graphify failed: ${(r.stderr || r.stdout || '').trim().split('\n').slice(-2).join(' ')}`);
+  else s.error(`Graphify failed: ${r.output.trim().split('\n').slice(-2).join(' ')}`);
 }
 
 async function chooseWorkflow(root) {

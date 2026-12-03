@@ -317,7 +317,7 @@ In MCP mode the script hands over to the agent (scripts cannot call MCP tools): 
 | `branch.base` | Default branch new work starts from (overridable per run with `--base`). |
 | `worktree.enabled` | `true`: each ticket is worked on in its own git worktree, `<worktree.dir>/<ticket id>` (default `.forge/worktrees/`), created detached at the base; your checkout is never touched. Asked during `forge install`, off by default. |
 | `worktree.copy` | Untracked files copied from your checkout into each new worktree, e.g. `[".env"]`. |
-| `worktree.setup` | Command run in each new worktree before the first step, e.g. `npm ci`. |
+| `worktree.setup` | Your command run in each new worktree before the first step, e.g. `composer install`. Empty by default: forge does not guess it. |
 | `branch.pattern` | `tracker` (use the branch name the ticket suggests) or a pattern like `{id}-{slug}`. |
 | `checks.on_edit` | Commands run after each edit of a matching file: `[{ "match": "\\.(ts|vue)$", "run": "npx eslint {file}", "timeout": 60 }]`. |
 | `checks.verify` | Commands the checks run on the whole change (lint, type-check, tests). |
