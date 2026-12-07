@@ -137,6 +137,7 @@ Without a global install, prefix with `npx github:mathysth/forge`, e.g. `npx git
 | `/forge:runtime` | `<run_dir>` | Fresh evaluator: drive the running app (browser, CLI or API) to prove requirements. |
 | `/forge:fix` | `<run_dir>` | Address the failing findings of the evaluators inside a loop. |
 | `/forge:report` | `<run_dir>` | Write `final.md`: verdict per requirement, evidence, manual test steps, suggested commit message. |
+| `/forge:ship` | `<run_dir> [--mr]` | Commit the change with the suggested message, push the branch, and with `--mr` open the merge request (`glab` or `gh`). Never forces, never amends, refuses the base branch. To approve before it runs, make the step before it stop. |
 | `/forge:correct` | `[run_dir \| recent \| pasted review comments]` | Turn mistakes and review comments into enforced rules. |
 | `/forge:features` | `[feature \| refresh \| path in the app]` | Create or refresh the feature map the runtime evaluator uses to find its way in the app. |
 
@@ -280,7 +281,7 @@ Pick one in the editor (*Templates* tab) or during `forge install`, then make it
 2. **Loop**: the orchestrator asks `run.mjs next` for the next step, runs the skill (in the conversation, or in a fresh subagent), records it with `run.mjs done`, and repeats. It never decides the order itself.
 3. **Checks** write a report starting with `verdict: pass|fail|blocked`, followed by evidence (command and output, request and status, or `file:line`).
 4. **Pauses** happen only where the workflow says: questions you must answer, a step marked `stop: always`, a special case. Your answers go to `decisions.md`.
-5. **End**: the report step writes `final.md`. You review and commit yourself; forge never commits or pushes.
+5. **End**: the report step writes `final.md` and pauses. You review it. With a `forge:ship` step after it (add it to your workflow if you want it), your go commits and pushes, and opens the merge request if the step has `--mr`; without one, you commit yourself. forge commits or pushes only through a step you put in your workflow.
 
 Worktrees: with `worktree.enabled`, `run.mjs start` creates `.forge/worktrees/<id>` from the base (detached), copies `worktree.copy` files into it, and the orchestrator runs `worktree.setup` there, then works only inside it. A switch within the project keeps the same worktree; a switch to a workflow that runs in another repository creates the worktree there. Remove it with `git worktree remove <path>` once the branch is merged.
 
@@ -323,7 +324,7 @@ In MCP mode the script hands over to the agent (scripts cannot call MCP tools): 
 | `checks.verify` | Commands the checks run on the whole change (lint, type-check, tests). |
 | `principles` | Active design principles, default `["solid"]`. |
 | `runtime.kind` | `none`, `browser`, `api` or `cli`, with `runtime.url`, `browser`, `start_hint`, `allowed_hosts`. |
-| `git.blocked` | Git commands the guard refuses (`push`, `reset --hard`, `rebase`, `commit --amend`, `clean -f…`, `branch -D`). |
+| `git.blocked` | Git commands the guard refuses (`push --force`, `push -f`, `push --delete`, `reset --hard`, `rebase`, `commit --amend`, `clean -f…`, `branch -D`). You choose them at `forge install`; edit the list any time. A `forge:ship` step stops if `push` or `commit` is in it. |
 | `map` | Code mapper (Graphify) and its commands. |
 | `workflows.default` | Workflow used when several fit. |
 | `paths` | Where runs, rules, features and calibration examples live. |
@@ -455,11 +456,14 @@ The skills call these; you rarely need them, but they help when debugging. Run t
   marketplace.json    marketplace entry: this repository is both the marketplace and the plugin
   plugin.json         plugin manifest
 package.json          the forge CLI (bin: forge)
-bin/forge.mjs         CLI: install, ui, check, doctor
+bin/forge.mjs         the forge command: reads the subcommand and hands over to cli/
+cli/                  install, add, update, check and doctor, plus what they share (shell, detect)
 skills/<name>/        forge:* skills (SKILL.md)
 agents/evaluator.md   forge:evaluator, the read-only reviewer
 hooks/                git guard and per-edit checks
-scripts/              run, workflow, ticket, contract, principles, ui (+ lib/)
+scripts/              what the skills call: run, workflow, ticket, contract, principles, ui
+scripts/trackers/     one file per ticket tracker: gitlab, github, linear, jira, file
+scripts/lib/          shared by scripts and hooks: config, workflows, skills, CLI helpers
 ui/index.html         the web editor (single file, no build)
 templates/            config, workflow templates, ticket/rule/feature templates
 principles/solid.md   shipped design principles

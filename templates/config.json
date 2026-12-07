@@ -63,7 +63,9 @@
   },
   "git": {
     "blocked": [
-      "push",
+      "push --force",
+      "push -f",
+      "push --delete",
       "reset --hard",
       "rebase",
       "commit --amend",

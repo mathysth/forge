@@ -33,4 +33,4 @@ Output: code changes in the working tree and `<run_dir>/progress.md`.
    failure. If you cannot find why something breaks, write it in `progress.md` and continue with what
    you can do; the evaluators and the report will surface it.
 
-Do not commit, push or open a merge request.
+Do not commit, push or open a merge request: that is the user's, or a `forge:ship` step if their workflow has one.

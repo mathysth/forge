@@ -1,46 +1,46 @@
 #!/usr/bin/env node
-// Resolve the design principles active in this project.
-//   principles.mjs list        names, titles and resolved file paths (JSON)
-//   principles.mjs show        concatenated text of every active principle
-// Names come from config.principles. A file in .forge/principles/<name>.md overrides or adds to the
-// ones shipped in the plugin's principles/ directory.
+// principles.mjs: the design principles agents apply while coding and that forge:design checks.
+// The project lists them by name in config.principles (["solid"] by default). Each one is a Markdown
+// file: .forge/principles/<name>.md in the project, else principles/<name>.md shipped with forge. A
+// project file with the same name replaces the shipped one.
+//
+// Commands:
+//   principles.mjs list    the active principles (name, title, file) and every available name, as JSON
+//   principles.mjs show    the text of every active principle, one after the other
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { fail, printJson } from './lib/cli.mjs';
 import { PLUGIN_ROOT, findProjectRoot, loadConfig } from './lib/config.mjs';
 
-const root = findProjectRoot();
-if (!root) {
-  process.stderr.write('forge: no .forge/config.json found\n');
-  process.exit(1);
-}
-const config = loadConfig(root);
-const names = config.principles || [];
+const root = findProjectRoot() || fail('forge: no .forge/config.json found');
+const projectDir = join(root, '.forge', 'principles');
+const shippedDir = join(PLUGIN_ROOT, 'principles');
 
-function resolvePrinciple(name) {
-  const project = join(root, '.forge', 'principles', `${name}.md`);
-  if (existsSync(project)) return project;
-  const shipped = join(PLUGIN_ROOT, 'principles', `${name}.md`);
-  return existsSync(shipped) ? shipped : null;
-}
-
-const resolved = names.map((name) => {
-  const path = resolvePrinciple(name);
+const active = (loadConfig(root).principles || []).map((name) => {
+  const path = fileOf(name);
   const title = path ? readFileSync(path, 'utf8').match(/^title:\s*(.+)$/m)?.[1] : null;
   return { name, title, path };
 });
 
-const cmd = process.argv[2] || 'list';
-if (cmd === 'list') {
-  const available = [
-    ...readdirSync(join(PLUGIN_ROOT, 'principles')).filter((f) => f.endsWith('.md')),
-    ...(existsSync(join(root, '.forge', 'principles')) ? readdirSync(join(root, '.forge', 'principles')).filter((f) => f.endsWith('.md')) : []),
-  ].map((f) => basename(f, '.md'));
-  process.stdout.write(JSON.stringify({ active: resolved, available: [...new Set(available)] }, null, 2) + '\n');
-} else if (cmd === 'show') {
-  const missing = resolved.filter((p) => !p.path);
-  if (missing.length) process.stderr.write(`forge: unknown principles ignored: ${missing.map((p) => p.name).join(', ')}\n`);
-  for (const p of resolved.filter((x) => x.path)) process.stdout.write(`${readFileSync(p.path, 'utf8').trim()}\n\n`);
-} else {
-  process.stderr.write('usage: principles.mjs list|show\n');
-  process.exit(1);
+function fileOf(name) {
+  const inProject = join(projectDir, `${name}.md`);
+  if (existsSync(inProject)) return inProject;
+  const shipped = join(shippedDir, `${name}.md`);
+  return existsSync(shipped) ? shipped : null;
+}
+
+const markdownNames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => basename(f, '.md')) : []);
+
+switch (process.argv[2] || 'list') {
+  case 'list':
+    printJson({ active, available: [...new Set([...markdownNames(shippedDir), ...markdownNames(projectDir)])] });
+    break;
+  case 'show': {
+    const unknown = active.filter((p) => !p.path);
+    if (unknown.length) process.stderr.write(`forge: unknown principles ignored: ${unknown.map((p) => p.name).join(', ')}\n`);
+    for (const p of active.filter((x) => x.path)) process.stdout.write(`${readFileSync(p.path, 'utf8').trim()}\n\n`);
+    break;
+  }
+  default:
+    fail('usage: principles.mjs list|show');
 }

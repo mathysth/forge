@@ -67,6 +67,10 @@ Ask: commit `.forge/` (shared with the team, `runs/` ignored) or keep it local (
 `.git/info/exclude`, nothing touches the team's `.gitignore`). Default to local in repositories the
 user does not own.
 
+Ask which git commands agents may never run (`git.blocked`). Propose the list in
+`$FORGE/templates/config.json` (force push, `reset --hard`, `rebase`…); `push` and `commit` are
+the user's call: blocking them also stops a `forge:ship` step.
+
 ## 6. Proposal → approval → write
 
 Present in one message: detected values, config, graph status, rules list, ignore

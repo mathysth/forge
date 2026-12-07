@@ -105,8 +105,10 @@ what lets any skill be used as a check.
   evidence, and wait. `run.mjs resume <run_dir>` only after they explicitly say to go on.
 - `awaiting.type = "confirm"`: summarise what the step produced in a few lines (for a report step, the
   verdict and open items of `final.md`) and stop. Run `run.mjs resume <run_dir>` only after the user
-  explicitly says to go on in this conversation. Going on never means commit or push: do those only
-  if the user asks, following the project's git rules.
+  explicitly says to go on in this conversation. If a later step commits or pushes (`forge:ship`), say
+  so in the summary: the commit message, the branch, and whether a merge request will be opened. The
+  user's go is then their request to commit and push. Without such a step, commit or push only if the
+  user asks, following the project's git rules.
 
 ## Rules
 
@@ -119,5 +121,5 @@ what lets any skill be used as a check.
 - A failing script or hook is information: fix the cause. Never edit `state.json`, `contract.json`
   or `ticket.json` by hand.
 - Between steps, one short progress line (step, verdict). No narration.
-- With a worktree, end by giving its path: the user reviews and commits from there, and removes it
+- With a worktree, end by giving its path: the user reviews (and commits, without a ship step) from there, and removes it
   with `git worktree remove <path>` once the branch is merged.

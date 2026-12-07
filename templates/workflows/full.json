@@ -1,7 +1,7 @@
 {
   "version": 2,
   "name": "Full forge chain",
-  "description": "Ticket \u2192 contract and plan \u2192 implementation \u2192 static, design (SOLID) and runtime checks in fresh context \u2192 up to 2 fix rounds \u2192 final report.",
+  "description": "Ticket \u2192 contract and plan \u2192 implementation \u2192 static, design (SOLID) and runtime checks in fresh context \u2192 up to 2 fix rounds \u2192 final report",
   "steps": [
     {
       "id": "intake",
@@ -56,7 +56,7 @@
     {
       "id": "fix",
       "skill": "forge:fix",
-      "args": "{run_dir}",
+      "args": "{run_dir} {failed_reports}",
       "context": "main",
       "stop": "never"
     },

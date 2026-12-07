@@ -6,7 +6,7 @@
     { "id": "intake",    "skill": "forge:intake",    "args": "{ticket_ref} {run_dir}", "context": "main",  "stop": "never" },
     { "id": "implement", "skill": "forge:implement", "args": "{run_dir}",              "context": "main",  "stop": "never" },
     { "id": "verify",    "skill": "forge:verify",    "args": "{run_dir}",              "context": "fresh", "stop": "never", "verdict": true },
-    { "id": "fix",       "skill": "forge:fix",       "args": "{run_dir}",              "context": "main",  "stop": "never" },
+    { "id": "fix",       "skill": "forge:fix",       "args": "{run_dir} {failed_reports}","context": "main",  "stop": "never" },
     { "id": "report",    "skill": "forge:report",    "args": "{run_dir}",              "context": "main",  "stop": "always" }
   ],
   "loops": [

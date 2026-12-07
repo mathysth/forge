@@ -468,6 +468,7 @@ const argsExample = (a) => String(a || '').replace(/\{(\w+)\}/g, (m, k) => EXAMP
 function defaultArgs(skill) {
   const n = String(skill || '').toLowerCase();
   if (n === 'forge:intake') return '{ticket_ref} {run_dir}';
+  if (n === 'forge:fix') return '{run_dir} {failed_reports}';
   if (n.startsWith('forge:')) return '{run_dir}';
   if (/ticket|conformit|complian|test-front|recette|retours|feedback/.test(n)) return '{input}';
   if (/review/.test(n)) return '{base}';
@@ -1397,7 +1398,7 @@ function openSkillPicker(x, y, onPick, opts = {}) {
 
 function addFixStep(checkId, skill) {
   const at = indexOfId(checkId) + 1;
-  wf.steps.splice(at, 0, { id: uniqueId(skill), skill, args: '{failed_reports}', context: 'main', stop: 'never', verdict: false, when: 'always', outputs: '' });
+  wf.steps.splice(at, 0, { id: uniqueId(skill), skill, args: skill === 'forge:fix' ? '{run_dir} {failed_reports}' : '{failed_reports}', context: 'main', stop: 'never', verdict: false, when: 'always', outputs: '' });
   connect(checkId, wf.steps[at].id);
   sel = indexOfId(checkId);
   toast(`If ${checkId} fails, ${skill} gets its report, fixes, then ${checkId} runs again`);
@@ -1506,6 +1507,8 @@ function renderWorkflowPanel(ins) {
         <div class="hint">${isMr() ? 'For review feedback: give /forge:run a merge request link or !123 and forge picks this workflow.' : 'Give /forge:run a ticket number, key or link.'}</div></div>
       <div class="f switch"><div><label style="margin:0">Default workflow</label><div class="hint">Used when several workflows fit and you don't pass --workflow.</div></div>
         ${defaultName === fileName && current ? '<span class="badge ok">Default</span>' : `<button class="btn" id="w-default" ${current ? '' : 'disabled title="Save it first"'}>Make default</button>`}</div>
+      ${wf.steps.length && presets.length ? `<div class="f"><label for="w-tpl">Update from a forge template</label><div style="display:flex;gap:6px"><select id="w-tpl" style="flex:1">${presets.map((p) => `<option value="${esc(p.id)}" ${p.name === wf.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select><button type="button" class="btn" id="w-update">${icon('download')}Update</button></div>
+        <div class="hint">Replaces the steps and retry loops with the latest version of this template (after <code>forge update</code>, reload this page). Name, path, description and notes stay. Nothing is written until you Save.</div></div>` : ''}
       <div class="f"><label for="w-desc">Description</label><textarea id="w-desc" placeholder="What this workflow is for">${esc(wf.description || '')}</textarea>
         <div class="hint">For you and for forge when it picks a workflow. Not given to the steps.</div></div>
       <div class="f"><label for="w-notes">Notes for every step</label><textarea id="w-notes" placeholder="e.g. Never touch the legacy/ folder. Write reports in French.">${esc(wf.notes || '')}</textarea>
@@ -1538,6 +1541,14 @@ function renderWorkflowPanel(ins) {
   });
   ins.querySelectorAll('[data-seg="input"] button').forEach((b) => b.addEventListener('click', () => { wf.input = b.dataset.v; syncInputLabels(); changed(); }));
   $('#w-default')?.addEventListener('click', async () => { await post('/api/default', { name: current }); toast(`${current} is now the default workflow`); render(); });
+  $('#w-update')?.addEventListener('click', () => {
+    const p = presets.find((t) => t.id === $('#w-tpl').value);
+    if (!p || !confirm(`Replace the steps and retry loops of ${fileName} with the latest "${p.name}" template? Steps you added yourself are dropped. Nothing is saved until you click Save.`)) return;
+    const t = JSON.parse(JSON.stringify(p.workflow));
+    wf.steps = t.steps || []; wf.loops = t.loops || []; wf.layout = t.layout || {};
+    sel = wf.steps.length ? 0 : -1; changed();
+    toast(`Loaded the latest ${p.name}: review it, then Save`);
+  });
   $('#w-dup')?.addEventListener('click', () => newWorkflow(true));
   $('#w-export')?.addEventListener('click', exportWorkflow);
   $('#w-copy')?.addEventListener('click', (e) => openCopy(e.currentTarget));

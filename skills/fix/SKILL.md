@@ -1,12 +1,12 @@
 ---
 name: fix
 description: Address the findings of a forge run's evaluators (verify, runtime, review or custom) point by point, inside the contract, then hand back to the evaluators. Use as the fix step of a forge run, or when the user asks to process evaluation or review findings for a ticket.
-argument-hint: "<run_dir>"
+argument-hint: "<run_dir> [<failed report>...]"
 ---
 
 # forge:fix — close the findings, nothing else
 
-Inputs: the failed check reports listed by `run.mjs next` (`failed_checks`), `contract.json` if present,
+Inputs: the failed check reports passed after `<run_dir>` (also listed by `run.mjs next` in `failed_checks`), `contract.json` if present,
 `plan.md`, `.forge/rules/`. Output: code changes and a section in `<run_dir>/progress.md`.
 
 1. List every `fail` finding from the reports, with its evidence. Ignore `warn` unless it is trivially

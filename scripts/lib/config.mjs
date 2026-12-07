@@ -1,9 +1,15 @@
+// Where forge is installed and how a project is configured. Shared by every script and hook.
+//
+// A project uses forge when it has .forge/config.json. Its settings are laid over the defaults of
+// templates/config.json: a key the project does not set keeps its default (a list is replaced whole).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The folder forge runs from: the Claude Code plugin, a global npm install or a clone.
 export const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+// The closest folder, from start upwards, that has .forge/config.json; null when there is none.
 export function findProjectRoot(start = process.cwd()) {
   let dir = resolve(start);
   while (true) {
@@ -26,6 +32,7 @@ function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
+// Objects merge key by key; anything else (text, number, list) from `over` replaces `base`.
 function merge(base, over) {
   if (!isPlainObject(base) || !isPlainObject(over)) return over === undefined ? base : over;
   const out = { ...base };
@@ -39,7 +46,7 @@ export function loadConfig(root) {
   return merge(defaults, project);
 }
 
-
+// The JSON Claude Code sends to a hook on stdin; {} when there is none or it is not JSON.
 export function readStdinJson() {
   try {
     const raw = readFileSync(0, 'utf8');

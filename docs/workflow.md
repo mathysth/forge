@@ -102,7 +102,7 @@ rounds were done, run the fix step, then run the checks again. Otherwise skip th
   No source changes.
 - **Other steps**: do their job; produce what `outputs` lists; write `questions.md` in the run folder for
   decisions only the user can make (paused only if the step's `stop` allows it).
-- No step commits or pushes unless the project's own rules allow it.
+- Only a step that is meant to (`forge:ship` or a skill of yours) commits or pushes. Put a step that stops before it to approve first.
 
 ## Run folder
 
@@ -133,6 +133,6 @@ add to any workflow as a verdict step.
 
 Active only where `.forge/config.json` exists.
 
-- `git.blocked` patterns are refused in Bash (`push`, `reset --hard`, …).
+- `git.blocked` patterns are refused in Bash (`push --force`, `reset --hard`, …).
 - `contract.json`, `ticket.json` and `state.json` cannot be hand-edited once they exist.
 - `checks.on_edit` commands run after each edit of a matching file; a failure is fed back to the agent.

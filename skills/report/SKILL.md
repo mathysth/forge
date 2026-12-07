@@ -26,4 +26,4 @@ Write `<run_dir>/final.md` in `project.report_language`:
 8. **Suggested commit message**: one line, Conventional Commits, in the repository's commit language.
 
 Then tell the user the verdict and the open items in three lines at most, with the path to `final.md`.
-Do not commit or push.
+Do not commit or push here: the user does it, or a `forge:ship` step if their workflow has one.

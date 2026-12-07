@@ -1,3 +1,12 @@
+// Workflows: the chains of steps a project defines in .forge/workflows/<name>.json (e.g. "dev" from a
+// ticket, "review-feedback" from a merge request). This module reads, writes, picks and validates them.
+// Used by run.mjs (which workflow a run follows), workflow.mjs (the command the skills call), the web
+// editor (ui.mjs) and the forge command (forge add, forge install).
+//
+// A workflow, in short (docs/workflow.md has every field):
+//   { version: 2, name, input: ticket|merge-request, path?, notes?,
+//     steps: [{ id, skill, args, context: main|fresh, stop, verdict, when, outputs, notes, rules }],
+//     loops: [{ id, checks: [step ids], fix: step id, max: 1-5 }] }
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -10,6 +19,11 @@ export const PLACEHOLDERS = ['input', 'failed_reports', 'ticket_ref', 'ticket_id
 export const INPUT_VALUES = ['ticket', 'merge-request'];
 export const WORKFLOW_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 export const RULE_THEN = ['switch', 'stop'];
+const STEP_ID = /^[a-z][a-z0-9-]*$/;
+
+// ---------------------------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------------------------
 
 const workflowsDir = (root) => join(root, '.forge', 'workflows');
 
@@ -18,114 +32,66 @@ export function workflowFile(root, name) {
   return join(workflowsDir(root), `${name}.json`);
 }
 
+// Every workflow of a project, sorted by name. A file that is not valid JSON is left out here and
+// reported by `workflow.mjs check`.
 export function listWorkflows(root) {
-  const out = [];
   const dir = workflowsDir(root);
-  if (existsSync(dir)) {
-    for (const f of readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
-      const name = basename(f, '.json');
-      if (!WORKFLOW_NAME.test(name)) continue;
-      try {
-        out.push({ name, path: join(dir, f), workflow: JSON.parse(readFileSync(join(dir, f), 'utf8')) });
-      } catch { /* unreadable file: reported by workflow.mjs check */ }
-    }
+  if (!existsSync(dir)) return [];
+  const found = [];
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
+    const name = basename(file, '.json');
+    if (!WORKFLOW_NAME.test(name)) continue;
+    try {
+      found.push({ name, path: join(dir, file), workflow: JSON.parse(readFileSync(join(dir, file), 'utf8')) });
+    } catch { /* unreadable file: reported by workflow.mjs check */ }
   }
-  return out;
+  return found;
 }
 
-export function saveWorkflow(root, name, wf) {
+export function saveWorkflow(root, name, workflow) {
   const path = workflowFile(root, name);
   mkdirSync(workflowsDir(root), { recursive: true });
-  writeFileSync(path, JSON.stringify(wf, null, 2) + '\n');
+  writeFileSync(path, JSON.stringify(workflow, null, 2) + '\n');
   return path;
 }
 
 export function deleteWorkflow(root, name) {
-  const w = listWorkflows(root).find((x) => x.name === name);
-  if (!w) throw new Error(`no workflow named "${name}"`);
-  unlinkSync(w.path);
+  const found = listWorkflows(root).find((w) => w.name === name);
+  if (!found) throw new Error(`no workflow named "${name}"`);
+  unlinkSync(found.path);
 }
 
+// The templates shipped with forge (templates/workflows/), offered when creating a workflow.
+export function listPresets() {
+  const dir = join(PLUGIN_ROOT, 'templates', 'workflows');
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => {
+    const workflow = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+    return { id: basename(f, '.json'), name: workflow.name || basename(f, '.json'), description: workflow.description || '', workflow };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Which workflow a run follows
+// ---------------------------------------------------------------------------------------------
+
+// What /forge:run was given: a merge request (!12, a merge_requests or pull URL) or a ticket.
 export const inputOf = (ref) => (/merge_requests\/\d+|\/pull\/\d+|^!\d+$/.test(String(ref)) ? 'merge-request' : 'ticket');
 
-// Which workflow a run uses: the one asked for, else the only one fitting the input kind,
-// else the configured default among those.
+// The one asked for by name; otherwise the only one that starts from this kind of input; otherwise
+// the project's default among those. Returns the workflow or { error }.
 export function pickWorkflow(root, config, { name, ref }) {
   const all = listWorkflows(root);
   const names = all.map((w) => w.name).join(', ');
   if (!all.length) return { error: 'this project has no workflow yet. Create one with /forge:workflow or forge ui.' };
-  if (name) {
-    const w = all.find((x) => x.name === name);
-    return w || { error: `no workflow named "${name}". Available: ${names}` };
-  }
+  if (name) return all.find((w) => w.name === name) || { error: `no workflow named "${name}". Available: ${names}` };
+
   const kind = inputOf(ref);
-  const fit = all.filter((w) => (w.workflow.input || 'ticket') === kind);
-  if (fit.length === 1) return fit[0];
-  const def = fit.find((w) => w.name === config.workflows?.default);
-  if (def) return def;
-  if (!fit.length) return { error: `no workflow starts from a ${kind}. Available: ${names}. Pass --workflow <name>.` };
-  return { error: `several workflows start from a ${kind}: ${fit.map((w) => w.name).join(', ')}. Pass --workflow <name>, or set one as default in forge ui.` };
-}
-
-export function validateWorkflow(wf) {
-  const errors = [];
-  if (!wf || typeof wf !== 'object') return ['workflow must be a JSON object'];
-  if (wf.version !== 2) errors.push('version must be 2');
-  if (wf.input !== undefined && !INPUT_VALUES.includes(wf.input)) errors.push(`input must be ${INPUT_VALUES.join(' | ')}`);
-  if (wf.notes !== undefined && typeof wf.notes !== 'string') errors.push('notes must be text');
-  if (wf.path !== undefined && typeof wf.path !== 'string') errors.push('path must be the folder of a repository');
-  if (!Array.isArray(wf.steps) || wf.steps.length === 0) errors.push('steps must be a non-empty array');
-  const steps = Array.isArray(wf.steps) ? wf.steps : [];
-  const index = new Map();
-
-  steps.forEach((s, i) => {
-    const at = `steps[${i}]${s?.id ? ` (${s.id})` : ''}`;
-    if (!s || typeof s !== 'object') return errors.push(`${at} must be an object`);
-    if (!/^[a-z][a-z0-9-]*$/.test(s.id || '')) errors.push(`${at}.id must be lowercase letters, digits or hyphens`);
-    else if (index.has(s.id)) errors.push(`${at}.id "${s.id}" is used twice`);
-    else index.set(s.id, i);
-    if (!s.skill || typeof s.skill !== 'string') errors.push(`${at}.skill is required (a skill name such as forge:verify or my-skill)`);
-    if (s.context !== undefined && !CONTEXT_VALUES.includes(s.context)) errors.push(`${at}.context must be ${CONTEXT_VALUES.join(' | ')}`);
-    if (s.stop !== undefined && !STOP_VALUES.includes(s.stop)) errors.push(`${at}.stop must be ${STOP_VALUES.join(' | ')}`);
-    if (s.when !== undefined && !WHEN_VALUES.includes(s.when)) errors.push(`${at}.when must be ${WHEN_VALUES.join(' | ')}`);
-    if (s.verdict !== undefined && typeof s.verdict !== 'boolean') errors.push(`${at}.verdict must be true or false`);
-    if (s.outputs !== undefined && !(Array.isArray(s.outputs) && s.outputs.every((o) => typeof o === 'string'))) errors.push(`${at}.outputs must be a list of paths`);
-    if (s.notes !== undefined && typeof s.notes !== 'string') errors.push(`${at}.notes must be text`);
-    if (s.rules !== undefined && !Array.isArray(s.rules)) errors.push(`${at}.rules must be a list`);
-    (Array.isArray(s.rules) ? s.rules : []).forEach((r, j) => {
-      const rat = `${at}.rules[${j}]`;
-      if (!r || typeof r.if !== 'string' || !r.if.trim()) errors.push(`${rat}.if must describe the situation in words`);
-      if (!RULE_THEN.includes(r?.then)) errors.push(`${rat}.then must be ${RULE_THEN.join(' | ')}`);
-      if (r?.then === 'switch' && !WORKFLOW_NAME.test(r.workflow || '')) errors.push(`${rat}.workflow must name the workflow to switch to`);
-      if (r?.ask !== undefined && typeof r.ask !== 'boolean') errors.push(`${rat}.ask must be true or false`);
-    });
-    for (const [, name] of String(s.args || '').matchAll(/\{(\w+)\}/g)) {
-      if (!PLACEHOLDERS.includes(name)) errors.push(`${at}.args uses unknown placeholder {${name}} (allowed: ${PLACEHOLDERS.map((p) => `{${p}}`).join(' ')})`);
-    }
-  });
-
-  const loops = wf.loops ?? [];
-  if (!Array.isArray(loops)) errors.push('loops must be an array');
-  const fixOwners = new Map();
-  (Array.isArray(loops) ? loops : []).forEach((l, i) => {
-    const at = `loops[${i}]${l?.id ? ` (${l.id})` : ''}`;
-    if (!/^[a-z][a-z0-9-]*$/.test(l?.id || '')) errors.push(`${at}.id is required`);
-    if (!Array.isArray(l?.checks) || l.checks.length === 0) return errors.push(`${at}.checks must list at least one step id`);
-    if (!index.has(l.fix)) return errors.push(`${at}.fix must be the id of an existing step`);
-    if (!Number.isInteger(l.max) || l.max < 1 || l.max > 5) errors.push(`${at}.max must be an integer between 1 and 5`);
-    if (fixOwners.has(l.fix)) errors.push(`${at}.fix "${l.fix}" is already the fix step of loop ${fixOwners.get(l.fix)}`);
-    fixOwners.set(l.fix, l.id);
-    const fixAt = index.get(l.fix);
-    if (steps[fixAt]?.verdict) errors.push(`${at}.fix "${l.fix}" cannot be a verdict step`);
-    for (const c of l.checks) {
-      if (!index.has(c)) errors.push(`${at}.checks: "${c}" is not a step id`);
-      else {
-        if (!steps[index.get(c)].verdict) errors.push(`${at}.checks: "${c}" must have "verdict": true to be looped on`);
-        if (index.get(c) > fixAt) errors.push(`${at}.checks: "${c}" must come before its fix step "${l.fix}"`);
-      }
-    }
-  });
-  return errors;
+  const fitting = all.filter((w) => (w.workflow.input || 'ticket') === kind);
+  if (fitting.length === 1) return fitting[0];
+  const byDefault = fitting.find((w) => w.name === config.workflows?.default);
+  if (byDefault) return byDefault;
+  if (!fitting.length) return { error: `no workflow starts from a ${kind}. Available: ${names}. Pass --workflow <name>.` };
+  return { error: `several workflows start from a ${kind}: ${fitting.map((w) => w.name).join(', ')}. Pass --workflow <name>, or set one as default in forge ui.` };
 }
 
 // "path": the repository a workflow works on, when it is not this project (e.g. "../backend" for the
@@ -134,117 +100,104 @@ export function resolveFolder(root, folder) {
   return resolve(root, String(folder).replace(/^~(?=\/|$)/, homedir()));
 }
 
-export const workflowHome = (root, wf) => (wf?.path?.trim() ? resolveFolder(root, wf.path.trim()) : root);
+export const workflowHome = (root, workflow) => (workflow?.path?.trim() ? resolveFolder(root, workflow.path.trim()) : root);
 
-// What a workflow points to outside itself: its path, and the workflows its special cases switch to.
-// Checked apart from validateWorkflow so a workflow can be saved before the one it points to exists.
-export function ruleTargetErrors(wf, name, root) {
+// ---------------------------------------------------------------------------------------------
+// Validation: a list of errors in plain words, empty when the workflow is valid
+// ---------------------------------------------------------------------------------------------
+
+export function validateWorkflow(workflow) {
+  if (!workflow || typeof workflow !== 'object') return ['workflow must be a JSON object'];
   const errors = [];
-  if (!root) return errors;
-  const home = workflowHome(root, wf);
-  if (home !== root && !existsSync(join(home, '.forge', 'config.json'))) errors.push(`its path is ${wf.path}, where forge is not installed: run forge install there`);
-  const here = listWorkflows(root).map((w) => w.name);
-  for (const s of wf?.steps || []) {
-    for (const r of s.rules || []) {
-      if (r.then !== 'switch') continue;
-      if (r.workflow === name) errors.push(`step ${s.id}: a rule switches to this same workflow`);
-      else if (!here.includes(r.workflow)) errors.push(`step ${s.id}: a rule switches to "${r.workflow}", which does not exist`);
-    }
+  if (workflow.version !== 2) errors.push('version must be 2');
+  if (workflow.input !== undefined && !INPUT_VALUES.includes(workflow.input)) errors.push(`input must be ${INPUT_VALUES.join(' | ')}`);
+  if (workflow.notes !== undefined && typeof workflow.notes !== 'string') errors.push('notes must be text');
+  if (workflow.path !== undefined && typeof workflow.path !== 'string') errors.push('path must be the folder of a repository');
+  if (!Array.isArray(workflow.steps) || workflow.steps.length === 0) errors.push('steps must be a non-empty array');
+
+  const steps = Array.isArray(workflow.steps) ? workflow.steps : [];
+  const positionOf = new Map();
+  steps.forEach((step, i) => errors.push(...stepErrors(step, i, positionOf)));
+
+  const loops = workflow.loops ?? [];
+  if (!Array.isArray(loops)) errors.push('loops must be an array');
+  const loopOfFix = new Map();
+  (Array.isArray(loops) ? loops : []).forEach((loop, i) => errors.push(...loopErrors(loop, i, steps, positionOf, loopOfFix)));
+  return errors;
+}
+
+// Also records each valid step id and its position in positionOf, for the loops.
+function stepErrors(step, i, positionOf) {
+  const at = `steps[${i}]${step?.id ? ` (${step.id})` : ''}`;
+  if (!step || typeof step !== 'object') return [`${at} must be an object`];
+  const errors = [];
+  if (!STEP_ID.test(step.id || '')) errors.push(`${at}.id must be lowercase letters, digits or hyphens`);
+  else if (positionOf.has(step.id)) errors.push(`${at}.id "${step.id}" is used twice`);
+  else positionOf.set(step.id, i);
+  if (!step.skill || typeof step.skill !== 'string') errors.push(`${at}.skill is required (a skill name such as forge:verify or my-skill)`);
+  if (step.context !== undefined && !CONTEXT_VALUES.includes(step.context)) errors.push(`${at}.context must be ${CONTEXT_VALUES.join(' | ')}`);
+  if (step.stop !== undefined && !STOP_VALUES.includes(step.stop)) errors.push(`${at}.stop must be ${STOP_VALUES.join(' | ')}`);
+  if (step.when !== undefined && !WHEN_VALUES.includes(step.when)) errors.push(`${at}.when must be ${WHEN_VALUES.join(' | ')}`);
+  if (step.verdict !== undefined && typeof step.verdict !== 'boolean') errors.push(`${at}.verdict must be true or false`);
+  if (step.outputs !== undefined && !(Array.isArray(step.outputs) && step.outputs.every((o) => typeof o === 'string'))) errors.push(`${at}.outputs must be a list of paths`);
+  if (step.notes !== undefined && typeof step.notes !== 'string') errors.push(`${at}.notes must be text`);
+  if (step.rules !== undefined && !Array.isArray(step.rules)) errors.push(`${at}.rules must be a list`);
+  (Array.isArray(step.rules) ? step.rules : []).forEach((rule, j) => errors.push(...ruleErrors(rule, `${at}.rules[${j}]`)));
+  for (const [, name] of String(step.args || '').matchAll(/\{(\w+)\}/g)) {
+    if (!PLACEHOLDERS.includes(name)) errors.push(`${at}.args uses unknown placeholder {${name}} (allowed: ${PLACEHOLDERS.map((p) => `{${p}}`).join(' ')})`);
   }
   return errors;
 }
 
-function readFrontMatter(path) {
-  try {
-    const raw = readFileSync(path, 'utf8');
-    const fm = raw.match(/^---\n([\s\S]*?)\n---/)?.[1] || '';
-    const field = (k) => fm.match(new RegExp(`^${k}:\\s*(.*)$`, 'm'))?.[1]?.replace(/^["']|["']$/g, '').trim();
-    return { name: field('name'), description: field('description') || '' };
-  } catch {
-    return {};
+// A special case: "if <situation in words>, then switch to another workflow or stop".
+function ruleErrors(rule, at) {
+  const errors = [];
+  if (!rule || typeof rule.if !== 'string' || !rule.if.trim()) errors.push(`${at}.if must describe the situation in words`);
+  if (!RULE_THEN.includes(rule?.then)) errors.push(`${at}.then must be ${RULE_THEN.join(' | ')}`);
+  if (rule?.then === 'switch' && !WORKFLOW_NAME.test(rule.workflow || '')) errors.push(`${at}.workflow must name the workflow to switch to`);
+  if (rule?.ask !== undefined && typeof rule.ask !== 'boolean') errors.push(`${at}.ask must be true or false`);
+  return errors;
+}
+
+// A retry loop: its checks must be checks (verdict: true) placed before its fix step, and a fix step
+// belongs to one loop only. loopOfFix records which loop owns each fix step.
+function loopErrors(loop, i, steps, positionOf, loopOfFix) {
+  const at = `loops[${i}]${loop?.id ? ` (${loop.id})` : ''}`;
+  const errors = [];
+  if (!STEP_ID.test(loop?.id || '')) errors.push(`${at}.id is required`);
+  if (!Array.isArray(loop?.checks) || loop.checks.length === 0) return [...errors, `${at}.checks must list at least one step id`];
+  if (!positionOf.has(loop.fix)) return [...errors, `${at}.fix must be the id of an existing step`];
+  if (!Number.isInteger(loop.max) || loop.max < 1 || loop.max > 5) errors.push(`${at}.max must be an integer between 1 and 5`);
+  if (loopOfFix.has(loop.fix)) errors.push(`${at}.fix "${loop.fix}" is already the fix step of loop ${loopOfFix.get(loop.fix)}`);
+  loopOfFix.set(loop.fix, loop.id);
+
+  const fixAt = positionOf.get(loop.fix);
+  if (steps[fixAt]?.verdict) errors.push(`${at}.fix "${loop.fix}" cannot be a verdict step`);
+  for (const check of loop.checks) {
+    if (!positionOf.has(check)) {
+      errors.push(`${at}.checks: "${check}" is not a step id`);
+      continue;
+    }
+    if (!steps[positionOf.get(check)].verdict) errors.push(`${at}.checks: "${check}" must have "verdict": true to be looped on`);
+    if (positionOf.get(check) > fixAt) errors.push(`${at}.checks: "${check}" must come before its fix step "${loop.fix}"`);
   }
+  return errors;
 }
 
-function skillAt(dir, prefix, origin) {
-  const file = join(dir, 'SKILL.md');
-  if (!existsSync(file)) return null;
-  const fm = readFrontMatter(file);
-  return { name: `${prefix}${fm.name || basename(dir)}`, description: fm.description || '', origin, path: file };
-}
-
-function skillsIn(dir, prefix, origin) {
-  if (!existsSync(dir)) return [];
-  const one = skillAt(dir, prefix, origin);
-  if (one) return [one];
-  const out = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      const skill = skillAt(join(dir, entry.name), prefix, origin);
-      if (skill) out.push(skill);
-    } else if (entry.isFile() && entry.name.endsWith('.md') && origin.endsWith('commands')) {
-      const fm = readFrontMatter(join(dir, entry.name));
-      out.push({ name: `${prefix}${basename(entry.name, '.md')}`, description: fm.description || '', origin, path: join(dir, entry.name) });
+// What a workflow points to outside itself: its path, and the workflows its special cases switch to.
+// Checked apart from validateWorkflow so a workflow can be saved before the one it points to exists.
+export function ruleTargetErrors(workflow, name, root) {
+  const errors = [];
+  if (!root) return errors;
+  const home = workflowHome(root, workflow);
+  if (home !== root && !existsSync(join(home, '.forge', 'config.json'))) errors.push(`its path is ${workflow.path}, where forge is not installed: run forge install there`);
+  const existing = listWorkflows(root).map((w) => w.name);
+  for (const step of workflow?.steps || []) {
+    for (const rule of step.rules || []) {
+      if (rule.then !== 'switch') continue;
+      if (rule.workflow === name) errors.push(`step ${step.id}: a rule switches to this same workflow`);
+      else if (!existing.includes(rule.workflow)) errors.push(`step ${step.id}: a rule switches to "${rule.workflow}", which does not exist`);
     }
   }
-  return out;
-}
-
-const asList = (v, fallback) => (v === undefined ? [fallback] : [v].flat()).filter((x) => typeof x === 'string');
-
-function pluginSkills(installPath, plugin) {
-  let manifest = {};
-  try {
-    manifest = JSON.parse(readFileSync(join(installPath, '.claude-plugin', 'plugin.json'), 'utf8'));
-  } catch { /* no manifest: default layout */ }
-  const prefix = `${plugin}:`;
-  return [
-    ...asList(manifest.skills, './skills').flatMap((p) => skillsIn(join(installPath, p), prefix, `plugin ${plugin}`)),
-    ...asList(manifest.commands, './commands').flatMap((p) => skillsIn(join(installPath, p), prefix, `plugin ${plugin} commands`)),
-  ];
-}
-
-function disabledPlugins(root) {
-  const files = [join(homedir(), '.claude', 'settings.json')];
-  if (root) files.push(join(root, '.claude', 'settings.json'), join(root, '.claude', 'settings.local.json'));
-  const state = {};
-  for (const f of files) {
-    try {
-      Object.assign(state, JSON.parse(readFileSync(f, 'utf8')).enabledPlugins || {});
-    } catch { /* missing or unreadable settings: skip */ }
-  }
-  return new Set(Object.keys(state).filter((k) => state[k] === false));
-}
-
-export function listSkills(root) {
-  const home = homedir();
-  const found = [
-    ...skillsIn(join(PLUGIN_ROOT, 'skills'), 'forge:', 'forge'),
-    ...(root ? skillsIn(join(root, '.claude', 'skills'), '', 'project skills') : []),
-    ...(root ? skillsIn(join(root, '.claude', 'commands'), '', 'project commands') : []),
-    ...skillsIn(join(home, '.claude', 'skills'), '', 'user skills'),
-    ...skillsIn(join(home, '.claude', 'commands'), '', 'user commands'),
-  ];
-  const installed = join(home, '.claude', 'plugins', 'installed_plugins.json');
-  if (existsSync(installed)) {
-    try {
-      const disabled = disabledPlugins(root);
-      const data = JSON.parse(readFileSync(installed, 'utf8'));
-      for (const [key, entries] of Object.entries(data.plugins || {})) {
-        const plugin = key.split('@')[0];
-        if (plugin === 'forge' || disabled.has(key)) continue;
-        const entry = Array.isArray(entries) ? entries[0] : entries;
-        if (entry?.installPath) found.push(...pluginSkills(entry.installPath, plugin));
-      }
-    } catch { /* unreadable plugin index: skip */ }
-  }
-  const seen = new Set();
-  return found.filter((s) => (seen.has(s.name) ? false : seen.add(s.name)));
-}
-
-export function listPresets() {
-  const dir = join(PLUGIN_ROOT, 'templates', 'workflows');
-  return readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => {
-    const wf = JSON.parse(readFileSync(join(dir, f), 'utf8'));
-    return { id: basename(f, '.json'), name: wf.name || basename(f, '.json'), description: wf.description || '', workflow: wf };
-  });
+  return errors;
 }

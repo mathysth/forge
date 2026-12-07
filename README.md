@@ -17,7 +17,7 @@ You already have a way of shipping a ticket: read it, code it, check it matches 
 /forge:run 123
 ```
 
-Claude Code goes through every step in order, sends the reviews to fresh agents that never saw the code being written, loops back to fix what failed (twice at most, or whatever you set), and stops with a report. You read it, you commit. forge never commits or pushes for you.
+Claude Code goes through every step in order, sends the reviews to fresh agents that never saw the code being written, loops back to fix what failed (twice at most, or whatever you set), and stops with a report. Then you commit, or a ship step does it if you put one in your workflow: commit, push, merge request, with or without your go first. Your call.
 
 ## See it in action
 
@@ -35,8 +35,20 @@ Claude Code goes through every step in order, sends the reviews to fresh agents 
 | **Fixes, then re-checks** | A failed check sends its report to a fix step, then runs again. You set the maximum, so it never loops forever. |
 | **Handles the odd ticket** | "If it's a backend ticket, switch to my backend workflow, in the backend repo, but ask me first." Written in plain words. |
 | **Leaves your checkout alone** | Optional: each ticket gets its own git worktree in `.forge/worktrees/`, with your `.env` and dependencies. Run several tickets side by side. |
-| **Keeps its hands off git** | Blocks `push`, `reset --hard`, `rebase`… and runs your linters after every edit. |
+| **Git your way** | You pick at install which git commands agents may never run (force push, `reset --hard`, `rebase`… are suggested). Commit and push happen only if your workflow has a ship step. Your linters run after every edit. |
 | **Works with your tracker** | GitLab, GitHub, Linear, Jira, or plain markdown files. |
+
+## It gets better the more you use it
+
+forge keeps what it learns about your project in `.forge/`, and every run reads it before working:
+
+1. **During a run**, the fix and review steps note each mistake likely to happen again under *Lessons* in the run's `progress.md`.
+2. **`/forge:correct`** gathers those lessons, plus review comments you paste, and turns each recurring mistake into the strongest guard that works: a lint rule, a type, a test, a check after each edit, and only as a last resort a written rule in `.forge/rules/`.
+3. **The next runs** plan, code and verify against those rules. The mistake is caught, or cannot be written at all.
+
+Two more things grow with use: **`.forge/features/`**, a map of how to reach and drive each screen of your app, so browser checks stop searching for it (`/forge:features`), and **`.forge/calibration/`**, examples of what your project counts as a pass or a fail, so reviews judge like your team.
+
+Run `/forge:correct recent` every week or so: the more tickets go through forge, the fewer mistakes come back.
 
 ## When to reach for forge
 
@@ -132,7 +144,7 @@ By default it stays on your machine (git-excluded); `forge install` can also set
 
 ## Learn more
 
-[docs/reference.md](docs/reference.md) has everything else: the workflow format, placeholders, special cases, trackers, every config key, the guardrails and the scripts behind it all.
+[docs/architecture.md](docs/architecture.md) explains how forge works inside, in one page. [docs/reference.md](docs/reference.md) has everything else: the workflow format, placeholders, special cases, trackers, every config key, the guardrails and the scripts behind it all.
 
 forge borrows ideas from:
 
