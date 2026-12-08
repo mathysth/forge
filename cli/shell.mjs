@@ -3,11 +3,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { join } from 'node:path';
-import { PLUGIN_ROOT } from '../scripts/lib/config.mjs';
+import { dirname, join } from 'node:path';
+import { PLUGIN_ROOT } from '../plugin/scripts/lib/config.mjs';
 
 export { PLUGIN_ROOT };
 export const SCRIPTS = join(PLUGIN_ROOT, 'scripts');
+// The forge repository or package: the plugin, the forge command and the web app.
+export const FORGE_HOME = dirname(PLUGIN_ROOT);
 
 export const c = {
   bold: (s) => `\x1b[1m${s}\x1b[0m`,
@@ -51,7 +53,7 @@ export function isPluginInstalled() {
 }
 
 // Starts forge's web app for this project and opens it in the browser; resolves when it stops.
-// By default it runs in Docker (compose.yaml); with docker: false, scripts/ui.mjs runs here directly.
+// By default it runs in Docker (app/compose.yaml); with docker: false, plugin/scripts/ui.mjs runs here directly.
 export function startEditor(root, port = 4747, { docker = true } = {}) {
   const url = `http://localhost:${port}`;
   let server;
@@ -66,7 +68,7 @@ export function startEditor(root, port = 4747, { docker = true } = {}) {
       return Promise.resolve();
     }
     const { uid, gid } = userInfo();
-    server = spawn('docker', ['compose', '-f', join(PLUGIN_ROOT, 'compose.yaml'), '-p', `forge-ui-${port}`, 'run', '--rm', '--build', '--service-ports', 'ui'], {
+    server = spawn('docker', ['compose', '-f', join(FORGE_HOME, 'app', 'compose.yaml'), '-p', `forge-ui-${port}`, 'run', '--rm', '--build', '--service-ports', 'ui'], {
       stdio: 'inherit',
       env: { ...process.env, FORGE_PROJECT: root, FORGE_PORT: String(port), FORGE_UID: String(uid), FORGE_GID: String(gid) },
     });

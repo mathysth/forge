@@ -2,7 +2,7 @@
 // editor's Export button) into this project. A GitHub "blob" link is read from its raw version.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { WORKFLOW_NAME, listWorkflows, ruleTargetErrors, saveWorkflow, validateWorkflow } from '../scripts/lib/workflow.mjs';
+import { WORKFLOW_NAME, listWorkflows, ruleTargetErrors, saveWorkflow, validateWorkflow } from '../plugin/scripts/lib/workflow.mjs';
 import { c, gitRoot } from './shell.mjs';
 
 export async function addWorkflow(argv) {

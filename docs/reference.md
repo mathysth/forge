@@ -458,23 +458,23 @@ The skills call these; you rarely need them, but they help when debugging. Run t
 ## Repository layout
 
 ```
-.claude-plugin/
-  marketplace.json    marketplace entry: this repository is both the marketplace and the plugin
-  plugin.json         plugin manifest
+.claude-plugin/marketplace.json   marketplace entry: the plugin is in plugin/
+plugin/               what Claude Code loads
+  .claude-plugin/plugin.json      plugin manifest
+  skills/<name>/      forge:* skills (SKILL.md)
+  agents/evaluator.md forge:evaluator, the read-only reviewer
+  hooks/              git guard, read-only evaluator, per-edit checks
+  scripts/            what the skills call: run, workflow, ticket, contract, learn, tests, principles, ui
+  scripts/trackers/   one file per ticket tracker: gitlab, github, linear, jira, file
+  scripts/lib/        shared by scripts, hooks and the CLI: config, workflows, skills, learning, CLI helpers
+  templates/          config, workflow templates, ticket/rule/feature templates
+  principles/solid.md shipped design principles
+app/                  the web app (Vue 3 + TypeScript + Vite)
+  Dockerfile, compose.yaml   how forge ui builds and runs it
 package.json          the forge CLI (bin: forge)
 bin/forge.mjs         the forge command: reads the subcommand and hands over to cli/
 cli/                  install, add, update, check and doctor, plus what they share (shell, detect)
-skills/<name>/        forge:* skills (SKILL.md)
-agents/evaluator.md   forge:evaluator, the read-only reviewer
-hooks/                git guard and per-edit checks
-scripts/              what the skills call: run, workflow, ticket, contract, principles, ui
-scripts/trackers/     one file per ticket tracker: gitlab, github, linear, jira, file
-scripts/lib/          shared by scripts and hooks: config, workflows, skills, CLI helpers
-app/                  the web app (Vue 3 + TypeScript + Vite), built by Docker
-Dockerfile, compose.yaml   how forge ui runs the app
-templates/            config, workflow templates, ticket/rule/feature templates
-principles/solid.md   shipped design principles
-docs/workflow.md      workflow reference
+docs/                 architecture, reference, workflow format
 ```
 
 No build step for the plugin, and a single runtime dependency (`@clack/prompts`, for the installer). Only the web app is built, by Docker.

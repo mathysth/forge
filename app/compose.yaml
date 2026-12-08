@@ -2,7 +2,9 @@
 # that project paths, workflow paths and the skills under ~/.claude are the same inside and outside.
 services:
   ui:
-    build: .
+    build:
+      context: ..
+      dockerfile: app/Dockerfile
     image: forge-ui
     user: "${FORGE_UID:-1000}:${FORGE_GID:-1000}"
     working_dir: ${FORGE_PROJECT:?run it through forge ui}

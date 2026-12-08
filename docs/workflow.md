@@ -2,7 +2,7 @@
 
 forge ships no default chain. Each project defines its own workflows in `.forge/workflows/<name>.json`
 (for example `dev` from a ticket, `review-feedback` from a merge request), built with `/forge:workflow`
-(conversation) or the local web editor (`node scripts/ui.mjs`). `/forge:run` refuses to start without a
+(conversation) or the web app (`forge ui`). `/forge:run` refuses to start without a
 valid workflow. Presets in `templates/workflows/` are optional starting points. A legacy
 `.forge/workflow.json` is read as the workflow `default` and moved into `workflows/` on the next save.
 
@@ -14,8 +14,8 @@ anything else → `ticket`), else `workflows.default` from `.forge/config.json` 
 asks. Each run lives in `.forge/runs/<id>/<workflow>/` (`<id>` is `mr-123` for a merge request), so the
 same ticket can go through several workflows.
 
-The orchestrator never decides the order: `scripts/run.mjs` does, from a snapshot of the workflow taken
-when the run starts. Validate any file with `node scripts/workflow.mjs check [file]`.
+The orchestrator never decides the order: `plugin/scripts/run.mjs` does, from a snapshot of the workflow taken
+when the run starts. Validate any file with `node plugin/scripts/workflow.mjs check [file]` (or `forge check`).
 
 ```json
 {
@@ -126,7 +126,7 @@ rounds were done, run the fix step, then run the checks again. Otherwise skip th
 
 `config.principles` lists the principles agents apply and check (default `["solid"]`). Each name
 resolves to `.forge/principles/<name>.md` in the project, else to the plugin's `principles/<name>.md`.
-`node scripts/principles.mjs list|show` prints them. The orchestrator applies them in every code-writing
+`node plugin/scripts/principles.mjs list|show` prints them. The orchestrator applies them in every code-writing
 `main` step (including your own skills), `forge:plan`, `forge:implement` and `forge:fix` follow them,
 `forge:verify` checks them on the diff, and `forge:design` is a dedicated fresh-context review you can
 add to any workflow as a verdict step.

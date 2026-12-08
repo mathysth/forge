@@ -37,7 +37,7 @@ if (!root) {
   process.exit(1);
 }
 const host = process.env.FORGE_UI_HOST || '127.0.0.1';
-const appDir = join(PLUGIN_ROOT, 'app', 'dist');
+const appDir = join(PLUGIN_ROOT, '..', 'app', 'dist');
 const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 const configPath = join(root, '.forge', 'config.json');
 
@@ -267,7 +267,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 // A file of the built app, or its index.html for the app's own routes (/workflows, /skills…).
 function appFile(pathname) {
-  if (!existsSync(join(appDir, 'index.html'))) return { status: 503, body: `The app is not built: run "npm ci && npm run build" in ${join(PLUGIN_ROOT, 'app')}, or start it with "forge ui" (Docker).\n`, type: 'text/plain; charset=utf-8' };
+  if (!existsSync(join(appDir, 'index.html'))) return { status: 503, body: `The app is not built: run "npm ci && npm run build" in ${join(PLUGIN_ROOT, '..', 'app')}, or start it with "forge ui" (Docker).\n`, type: 'text/plain; charset=utf-8' };
   const file = join(appDir, normalize(decodeURIComponent(pathname)));
   const found = file.startsWith(appDir + '/') && extname(file) && existsSync(file) ? file : join(appDir, 'index.html');
   return { status: 200, body: readFileSync(found), type: TYPES[extname(found)] || 'application/octet-stream' };

@@ -42,22 +42,26 @@ ticket, and that gets stricter about the project's mistakes over time.
 
 ## Where things are
 
+The repository has three parts: `plugin/` is what Claude Code loads, `app/` is the web app, and
+`bin/` + `cli/` are the `forge` command.
+
 | Folder | What it holds | Who uses it |
 |--------|---------------|-------------|
-| `skills/` | One folder per forge skill, a `SKILL.md` each | Claude Code |
-| `agents/evaluator.md` | The read-only reviewer that runs checks in a fresh context | Claude Code |
-| `scripts/run.mjs` | The run's state machine: next step, loops, pauses, switches | `/forge:run` |
-| `scripts/ticket.mjs` + `scripts/trackers/` | Tickets from GitLab, GitHub, Linear, Jira or Markdown files, in one shape | `forge:intake` |
-| `scripts/contract.mjs` | The requirements of a run and what each check proved | plan, checks, report |
-| `scripts/workflow.mjs` | List, validate and save the project's workflows | `/forge:workflow`, install |
-| `scripts/learn.mjs` | The traces of past runs the learning pass reads, and which runs it already read | correct |
-| `scripts/tests.mjs` | Test files the change deleted or weakened | verify |
-| `scripts/principles.mjs` | The design principles (SOLID by default) agents apply | implement, design |
-| `scripts/ui.mjs` + `app/` | The web app (Vue + TypeScript) to draw workflows, served in Docker; the previous editor `ui/index.html` stays at `/legacy` until the app replaces it | `forge ui` |
-| `scripts/lib/` | Project config, workflow rules, skill discovery, CLI helpers | scripts, hooks, CLI |
-| `hooks/` | `guard.mjs` before each action, `check-edited.mjs` after each edit | Claude Code |
+| `plugin/skills/` | One folder per forge skill, a `SKILL.md` each | Claude Code |
+| `plugin/agents/evaluator.md` | The read-only reviewer that runs checks in a fresh context | Claude Code |
+| `plugin/hooks/` | `guard.mjs` before each action, `check-edited.mjs` after each edit | Claude Code |
+| `plugin/scripts/run.mjs` | The run's state machine: next step, loops, pauses, switches | `/forge:run` |
+| `plugin/scripts/ticket.mjs` + `trackers/` | Tickets from GitLab, GitHub, Linear, Jira or Markdown files, in one shape | `forge:intake` |
+| `plugin/scripts/contract.mjs` | The requirements of a run and what each check proved | plan, checks, report |
+| `plugin/scripts/workflow.mjs` | List, validate and save the project's workflows | `/forge:workflow`, install |
+| `plugin/scripts/learn.mjs` | The traces of past runs the learning pass reads, and which runs it already read | correct |
+| `plugin/scripts/tests.mjs` | Test files the change deleted or weakened | verify |
+| `plugin/scripts/principles.mjs` | The design principles (SOLID by default) agents apply | implement, design |
+| `plugin/scripts/ui.mjs` | The server of the web app: the built app and its JSON API | `forge ui` |
+| `plugin/scripts/lib/` | Project config, workflow rules, skill discovery, learning, CLI helpers | scripts, hooks, CLI |
+| `plugin/templates/` | Default config, workflow templates, ticket, rule and feature templates | install, skills |
+| `app/` | The web app (Vue + TypeScript), with the `Dockerfile` and `compose.yaml` that run it | `forge ui` |
 | `bin/forge.mjs` + `cli/` | The `forge` command: install, ui, check, doctor, add, update | the user, in a terminal |
-| `templates/` | Default config, workflow templates, ticket, rule and feature templates | install, skills |
 
 In a project, forge keeps everything in `.forge/`: `config.json`, `workflows/`, `runs/` (one folder
 per ticket and workflow), and what it learns: `rules/`, `features/`, `calibration/`.
