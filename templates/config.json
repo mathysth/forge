@@ -10,11 +10,14 @@
     "gitlab": {
       "via": "cli",
       "repo": "",
+      "base_url": "",
+      "token_env": "GITLAB_TOKEN",
       "mcp_server": ""
     },
     "github": {
       "via": "cli",
       "repo": "",
+      "token_env": "GITHUB_TOKEN",
       "mcp_server": ""
     },
     "linear": {
@@ -77,6 +80,9 @@
       "clean -xfd",
       "branch -D"
     ]
+  },
+  "learn": {
+    "auto": true
   },
   "map": {
     "graphify": {

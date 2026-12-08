@@ -63,7 +63,11 @@ that choice in `questions.md` instead of deciding.
 
 ## 4. Questions
 
-Write `<run_dir>/questions.md` only for decisions the code and ticket cannot settle: contradictory
+Before writing a question, read the Default rules in `.forge/rules/` (`learn.mjs collect` gives the
+absolute `rules_dir` from a worktree): one that settles it is applied, not asked, and `plan.md` says
+"Applied default <rule id>: <choice>" so the user can overrule it.
+
+Write `<run_dir>/questions.md` only for decisions the code, the ticket and the defaults cannot settle: contradictory
 ticket and comments, two plausible readings, scope expansion, product choices. Each question is
 self-contained, offers 2–4 options and your recommendation. No questions about things you can verify
 yourself. When `decisions.md` exists, apply it: amend the contract with

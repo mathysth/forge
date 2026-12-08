@@ -100,7 +100,7 @@ forge fetches ticket 123, creates the branch the ticket suggests, runs each step
 | Command | What it does |
 |---------|--------------|
 | `forge install [--yes]` | Set up forge in the current project (see [Install](#install)). |
-| `forge ui [--port N]` | Open the workflow editor in your browser (default port `4747`, bound to `127.0.0.1` only). |
+| `forge ui [--port N] [--no-docker]` | Open the web app in your browser (default port `4747`, bound to `127.0.0.1` only). It runs in Docker, which mounts your home folder; `--no-docker` runs it directly with Node (the app must then be built: `npm run build` in `app/`). |
 | `forge check` | Validate `.forge/config.json` and every workflow of the project. |
 | `forge doctor` | Show which tools forge can use here: Claude CLI, plugin, tracker access, Graphify, config, workflows, code map. |
 | `forge add <file\|url> [--name N] [--force]` | Install a workflow someone exported. |
@@ -138,7 +138,7 @@ Without a global install, prefix with `npx github:mathysth/forge`, e.g. `npx git
 | `/forge:fix` | `<run_dir>` | Address the failing findings of the evaluators inside a loop. |
 | `/forge:report` | `<run_dir>` | Write `final.md`: verdict per requirement, evidence, manual test steps, suggested commit message. |
 | `/forge:ship` | `<run_dir> [--mr]` | Commit the change with the suggested message, push the branch, and with `--mr` open the merge request (`glab` or `gh`). Never forces, never amends, refuses the base branch. To approve before it runs, make the step before it stop. |
-| `/forge:correct` | `[run_dir \| recent \| pasted review comments]` | Turn mistakes and review comments into enforced rules. |
+| `/forge:correct` | `[auto \| run_dir \| recent \| pasted review comments]` | Turn mistakes, repeated failures, answers you keep giving and review comments into enforced rules. `auto` runs at the end of each run. |
 | `/forge:features` | `[feature \| refresh \| path in the app]` | Create or refresh the feature map the runtime evaluator uses to find its way in the app. |
 
 forge also ships an agent, **`forge:evaluator`**: a read-only reviewer used by default for fresh-context checks.
@@ -295,8 +295,8 @@ Each tracker is reached through a CLI, an API key or an **MCP server**, chosen p
 
 | Source | `via: cli` | `via: api` | `via: mcp` |
 |--------|------------|------------|------------|
-| GitLab | `glab` logged in | — | GitLab MCP server |
-| GitHub | `gh` logged in | — | GitHub MCP server |
+| GitLab | `glab` logged in | `GITLAB_TOKEN` + `tickets.gitlab.repo` (and `base_url` for a self-hosted instance) | GitLab MCP server |
+| GitHub | `gh` logged in | `GITHUB_TOKEN` + `tickets.github.repo` | GitHub MCP server |
 | Linear | — | `LINEAR_API_KEY` | Linear MCP server or claude.ai connector |
 | Jira | — | `tickets.jira.base_url` + `JIRA_EMAIL` + `JIRA_API_TOKEN` | Jira / Atlassian MCP server |
 | Files | markdown files in `.forge/tickets/` | | |
@@ -325,6 +325,7 @@ In MCP mode the script hands over to the agent (scripts cannot call MCP tools): 
 | `principles` | Active design principles, default `["solid"]`. |
 | `runtime.kind` | `none`, `browser`, `api` or `cli`, with `runtime.url`, `browser`, `start_hint`, `allowed_hosts`. |
 | `git.blocked` | Git commands the guard refuses (`push --force`, `push -f`, `push --delete`, `reset --hard`, `rebase`, `commit --amend`, `clean -f…`, `branch -D`). You choose them at `forge install`; edit the list any time. A `forge:ship` step stops if `push` or `commit` is in it. |
+| `learn.auto` | `true` by default: at the end of a run, a fresh agent runs `/forge:correct auto` and writes what came back in 2 runs or more to `.forge/rules/`. |
 | `map` | Code mapper (Graphify) and its commands. |
 | `workflows.default` | Workflow used when several fit. |
 | `paths` | Where runs, rules, features and calibration examples live. |
@@ -336,6 +337,7 @@ In MCP mode the script hands over to the agent (scripts cannot call MCP tools): 
 Hooks shipped with the plugin, **active only in projects that have `.forge/config.json`**:
 
 - **Git guard** (`PreToolUse` on Bash): commands listed in `git.blocked` are refused.
+- **Read-only evaluator** (`PreToolUse`): inside the `forge:evaluator` subagent, edits outside the runs folder and git commands that change the checkout are refused.
 - **Protected run files** (`PreToolUse` on Edit/Write): `ticket.json`, `contract.json` and `state.json` cannot be hand-edited once they exist; they change only through their scripts.
 - **Checks after edits** (`PostToolUse`): `checks.on_edit` commands run on the edited file; a failure goes straight back to the agent.
 
@@ -429,6 +431,10 @@ The skills call these; you rarely need them, but they help when debugging. Run t
 | `amend <run_dir> --add "…" --source "…" --reason "…"` or `--drop <R-id> --reason "…"` | Change the contract, with a log entry. |
 | `summary <run_dir>` | Results per requirement. |
 
+**`learn.mjs`**: `pending` (runs changed since the last learning pass), `collect` (their traces, recent runs and existing rules), `mark <run…>` (record them as read).
+
+**`tests.mjs`**: `weakened <base>`, test files the change deleted, or that lost tests or assertions or gained skips.
+
 **`principles.mjs`**: `list` (active principles and their files), `show` (their full text).
 
 **`ui.mjs`**: `node ui.mjs [--port 4747]`, the web editor server that `forge ui` runs.
@@ -464,13 +470,14 @@ hooks/                git guard and per-edit checks
 scripts/              what the skills call: run, workflow, ticket, contract, principles, ui
 scripts/trackers/     one file per ticket tracker: gitlab, github, linear, jira, file
 scripts/lib/          shared by scripts and hooks: config, workflows, skills, CLI helpers
-ui/index.html         the web editor (single file, no build)
+app/                  the web app (Vue 3 + TypeScript + Vite), built by Docker
+Dockerfile, compose.yaml   how forge ui runs the app
 templates/            config, workflow templates, ticket/rule/feature templates
 principles/solid.md   shipped design principles
 docs/workflow.md      workflow reference
 ```
 
-No build step, and a single runtime dependency (`@clack/prompts`, for the installer).
+No build step for the plugin, and a single runtime dependency (`@clack/prompts`, for the installer). Only the web app is built, by Docker.
 
 ---
 

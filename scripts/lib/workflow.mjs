@@ -5,7 +5,7 @@
 //
 // A workflow, in short (docs/workflow.md has every field):
 //   { version: 2, name, input: ticket|merge-request, path?, notes?,
-//     steps: [{ id, skill, args, context: main|fresh, stop, verdict, when, outputs, notes, rules }],
+//     steps: [{ id, skill, args, context: main|fresh, model, effort, stop, verdict, when, outputs, notes, rules }],
 //     loops: [{ id, checks: [step ids], fix: step id, max: 1-5 }] }
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -19,6 +19,10 @@ export const PLACEHOLDERS = ['input', 'failed_reports', 'ticket_ref', 'ticket_id
 export const INPUT_VALUES = ['ticket', 'merge-request'];
 export const WORKFLOW_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 export const RULE_THEN = ['switch', 'stop'];
+// Claude Code's model aliases; a full model id (claude-…) is accepted too. Unset means the session's.
+export const MODEL_ALIASES = ['haiku', 'sonnet', 'opus', 'fable'];
+export const EFFORT_VALUES = ['low', 'medium', 'high', 'xhigh', 'max'];
+const MODEL_ID = /^claude-[a-z0-9.-]+$/;
 const STEP_ID = /^[a-z][a-z0-9-]*$/;
 
 // ---------------------------------------------------------------------------------------------
@@ -138,6 +142,8 @@ function stepErrors(step, i, positionOf) {
   if (step.context !== undefined && !CONTEXT_VALUES.includes(step.context)) errors.push(`${at}.context must be ${CONTEXT_VALUES.join(' | ')}`);
   if (step.stop !== undefined && !STOP_VALUES.includes(step.stop)) errors.push(`${at}.stop must be ${STOP_VALUES.join(' | ')}`);
   if (step.when !== undefined && !WHEN_VALUES.includes(step.when)) errors.push(`${at}.when must be ${WHEN_VALUES.join(' | ')}`);
+  if (step.model !== undefined && !MODEL_ALIASES.includes(step.model) && !MODEL_ID.test(step.model)) errors.push(`${at}.model must be ${MODEL_ALIASES.join(' | ')} or a full model id (claude-…)`);
+  if (step.effort !== undefined && !EFFORT_VALUES.includes(step.effort)) errors.push(`${at}.effort must be ${EFFORT_VALUES.join(' | ')}`);
   if (step.verdict !== undefined && typeof step.verdict !== 'boolean') errors.push(`${at}.verdict must be true or false`);
   if (step.outputs !== undefined && !(Array.isArray(step.outputs) && step.outputs.every((o) => typeof o === 'string'))) errors.push(`${at}.outputs must be a list of paths`);
   if (step.notes !== undefined && typeof step.notes !== 'string') errors.push(`${at}.notes must be text`);

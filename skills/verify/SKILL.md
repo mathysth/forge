@@ -35,7 +35,13 @@ No `contract.json` (the user's workflow has no planning step): derive the requir
    in untouched code, a `warn`. Workflows with a `forge:design` step get the deep review there.
 5. Scope: list hunks that no requirement explains. Not a failure by itself; a `fail` only if it changes
    behavior the ticket did not ask for.
-6. Now read `progress.md`: anything it claims that you could not confirm becomes a finding.
+6. Tests: `node $FORGE/scripts/tests.mjs weakened <base>` lists test files the change deleted, or
+   that lost tests or assertions or gained skips. Each one is a `fail` unless the contract asks for it
+   (feature removed) or the diff shows the cases moved elsewhere; say which.
+7. Now read `progress.md`: anything it claims that you could not confirm becomes a finding.
+
+Report defects against the contract, the rules, the principles and the checks. Formatting, naming
+taste and style a formatter or linter owns are not findings.
 
 ## Verdict
 

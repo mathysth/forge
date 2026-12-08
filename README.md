@@ -43,8 +43,9 @@ Claude Code goes through every step in order, sends the reviews to fresh agents 
 forge keeps what it learns about your project in `.forge/`, and every run reads it before working:
 
 1. **During a run**, the fix and review steps note each mistake likely to happen again under *Lessons* in the run's `progress.md`.
-2. **`/forge:correct`** gathers those lessons, plus review comments you paste, and turns each recurring mistake into the strongest guard that works: a lint rule, a type, a test, a check after each edit, and only as a last resort a written rule in `.forge/rules/`.
-3. **The next runs** plan, code and verify against those rules. The mistake is caught, or cannot be written at all.
+2. **At the end of each run**, a fresh agent looks across your runs for what came back twice or more: a question you answered the same way, a check that failed the same way, a lesson. It writes it in `.forge/rules/` and tells you in a few lines; a lint rule, a test or a hook stays a proposal for you to accept. Turn it off with `learn.auto: false`.
+3. **`/forge:correct`** does the same by hand: it gathers those lessons, plus review comments you paste, and turns each recurring mistake into the strongest guard that works: a lint rule, a type, a test, a check after each edit, and only as a last resort a written rule in `.forge/rules/`.
+4. **The next runs** plan, code and verify against those rules, and apply your usual answers instead of asking again. The mistake is caught, or cannot be written at all.
 
 Two more things grow with use: **`.forge/features/`**, a map of how to reach and drive each screen of your app, so browser checks stop searching for it (`/forge:features`), and **`.forge/calibration/`**, examples of what your project counts as a pass or a fail, so reviews judge like your team.
 
@@ -93,7 +94,7 @@ You need Node 18+, git and Claude Code. Your tracker's CLI (`glab`, `gh`), API k
 
 ## Your first run
 
-1. **Draw your workflow.** `forge ui` opens the editor in your browser. Start from a template or add steps with **+**, then drag the **if fails** dot of a check onto the step that fixes it.
+1. **Draw your workflow.** `forge ui` opens the app in your browser (it runs in Docker). Start from a template or add steps with **+**, then on a check choose **if it fails…** and the step that fixes it. The same app shows your runs, your tracker connections and the project settings.
 2. **Run a ticket.** In Claude Code: `/forge:run 123`.
 3. **Answer if asked, then review.** forge pauses for questions it can't decide alone, and at the end with `final.md`: what was done, the evidence, how to test it by hand, a commit message.
 
@@ -101,7 +102,7 @@ You need Node 18+, git and Claude Code. Your tracker's CLI (`glab`, `gh`), API k
 
 ```bash
 forge install            # set up forge in this project
-forge ui                 # edit your workflows in the browser
+forge ui                 # workflows, runs, connections and settings in the browser
 forge check              # validate the config and every workflow
 forge doctor             # which tools forge can use here
 forge add flow.json      # install a workflow a colleague exported
@@ -119,7 +120,7 @@ forge update             # get the latest forge
 ```
 
 > [!TIP]
-> Not sure what a skill does before adding it? Click it in the editor's left panel to read it.
+> Not sure what a skill does before adding it? Open it from the skill picker or the Skills page to read it.
 
 ## What forge adds to your project
 
@@ -137,7 +138,7 @@ By default it stays on your machine (git-excluded); `forge install` can also set
 
 | | |
 |---|---|
-| The editor says its server is older than the page | Stop `forge ui` (`Ctrl+C`) and start it again. |
+| `forge ui` cannot start Docker | Start Docker, or build the app once (`npm ci && npm run build` in `app/`) and run `forge ui --no-docker`. |
 | `no .forge/config.json found` | Run `forge install` at the root of the project. |
 | `several workflows start from a ticket` | Add `--workflow <name>`, or mark one as default in the editor. |
 | A tool seems missing | `forge doctor` |

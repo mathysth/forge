@@ -17,6 +17,7 @@ write `verdict: pass` with the line "no principles configured" and stop.
    pattern is the baseline.
 3. Weigh against minimal change: an abstraction introduced with a single implementation and no stated
    need is a finding too (over-engineering), not a pass.
+   Formatting, naming taste and style a formatter or linter owns are not findings.
 4. Report to the path given (default `<run_dir>/reports/design.<n>.md`):
 
 ```

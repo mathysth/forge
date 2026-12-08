@@ -45,8 +45,9 @@ run from the project root.
 Repeat until `run.mjs next` returns `done: true` or `stop: true`:
 
 1. `node $FORGE/scripts/run.mjs next <run_dir>` → `step` (`id`, `skill`, `args`, `context`, `agent`,
-   `verdict_required`, `outputs`, and when set `notes` and `rules`), plus `report_path` for verdict
-   steps, and `loop` + `failed_checks` when the step is a loop's fix step. `done: true` with
+   `model`, `effort`, `verdict_required`, `outputs`, and when set `notes` and `rules`), plus `report_path` for verdict
+   steps, and `loop` + `failed_checks` when the step is a loop's fix step (plus `retry` when a
+   previous round did not fix them: pass it on). `done: true` with
    `switched_to` means the run moved to another workflow: continue with its `run_dir`.
 2. Execute it:
    - `context: "main"`: invoke the skill with the Skill tool, `skill` and `args` exactly as given. For a
@@ -55,8 +56,10 @@ Repeat until `run.mjs next` returns `done: true` or `stop: true`:
      executing the skill; they win over the skill's defaults when they conflict.
    - `context: "fresh"`: spawn one foreground subagent with the Agent tool. `subagent_type` is
      `step.agent` if set, otherwise `forge:evaluator` for verdict steps and `general-purpose` for
-     others. Give it only the prompt below: never your reasoning, the implementation history or your
-     opinion of the code.
+     others. When `step.model` is set, pass it as the Agent tool's `model`; when `step.effort` is set,
+     pass it as its `effort`: the user chose them in the workflow. Left unset, pass neither. Give it
+     only the prompt below: never your reasoning, the implementation history or your opinion of the
+     code.
 3. Special cases: if the step has `rules`, decide from what the step actually produced (its result,
    report, the ticket) whether one of the `if` situations is true. Be literal: a rule applies only
    when the evidence clearly shows it, never on a guess. If one applies, add
@@ -74,6 +77,7 @@ You are running step "<step id>" of forge run <run_dir>.
 [worktree] Work only inside <worktree path>: it is the checkout of this ticket.
 Invoke the skill `<skill>` with arguments `<args>` and follow it completely.
 [notes] The user's instructions for this step, which win over the skill's defaults: <notes>
+[retry] <retry>
 [rules] Then say whether one of these situations is clearly true, with one sentence of evidence:
 <n>. <if>   (one line per rule)
 [verdict steps] Then make sure <report_path> exists and starts with `verdict: pass|fail|blocked`,
@@ -81,11 +85,24 @@ followed by findings with evidence (command and output, request and status, or f
 If <run_dir>/contract.json exists, record per-requirement results with
 contract.mjs set <run_dir> <R-id> <status> --by <step id> --evidence "...".
 Do not modify source code. Reply with the verdict line and the report path only
+[other steps] Everything this step needs is in <run_dir> (ticket, plan, progress.md, reports): read
+it first. Reply with what you did in a few lines and the files you changed
 [rules] plus "rule: <n> — <evidence>" or "rule: none".
 ```
 
+A step that is not a check runs in a fresh agent when the workflow gives it a `model` or an `effort`
+(`run.mjs` then returns `context: "fresh"`): it does the work, so it may edit code.
+
 If a skill does not write the report itself, the subagent writes it from the skill's result. That is
 what lets any skill be used as a check.
+
+## End
+
+When `next` returns `done: true` with `learn`, other runs or this one left traces not read yet. Spawn
+one foreground `general-purpose` subagent with only this prompt: "Invoke the forge:correct skill with
+the argument `auto`, from <project root or worktree path>." Relay its answer to the user unchanged
+when it wrote or proposed something; say nothing when it answers "nothing new". The user turns this
+off with `learn.auto: false` in `.forge/config.json`, and can run `/forge:correct` by hand any time.
 
 ## Stops
 

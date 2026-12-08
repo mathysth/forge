@@ -4,7 +4,9 @@
 //   - the git commands listed in config git.blocked (chosen at forge install: force push,
 //     reset --hard…), even inside "bash -c" or "eval";
 //   - hand edits of the run files that scripts own once they exist: contract.json (contract.mjs),
-//     state.json (run.mjs), ticket.json (ticket.mjs).
+//     state.json (run.mjs), ticket.json (ticket.mjs);
+//   - in the forge evaluator subagent, any edit outside the runs folder and any git command that
+//     changes the checkout: an evaluator that fixes what it judges is no longer a check.
 // Exit code 2 blocks the action and shows stderr to the agent; exit 0 lets it through. When the hook
 // itself fails, it lets the action through rather than block the user's work.
 import { existsSync } from 'node:fs';
@@ -14,10 +16,13 @@ import { findProjectRoot, loadConfig, readStdinJson } from '../scripts/lib/confi
 const input = readStdinJson();
 const toolInput = input.tool_input || {};
 const cwd = input.cwd || process.cwd();
+// Claude Code names the subagent a hook fires in; a plugin agent may come with its plugin prefix.
+const inEvaluator = /(^|:)evaluator$/.test(String(input.agent_type || ''));
+const CHANGES_CHECKOUT = ['commit', 'checkout', 'switch', 'restore', 'reset', 'stash', 'apply', 'am', 'add', 'rm', 'mv', 'merge', 'rebase', 'cherry-pick', 'revert', 'clean', 'push'];
 
 try {
   if (input.tool_name === 'Bash') checkCommand(String(toolInput.command || ''));
-  if (['Edit', 'Write', 'MultiEdit'].includes(input.tool_name)) checkEdit(toolInput.file_path);
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) checkEdit(toolInput.file_path || toolInput.notebook_path);
 } catch (err) {
   process.stderr.write(`forge guard: skipped (${err.message})\n`);
 }
@@ -30,7 +35,13 @@ function checkCommand(command) {
   const unquoted = command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''");
   // Unless it is run by a shell: `bash -c "git push"`.
   const runsAShell = /\b(?:sh|bash|zsh|eval)\b/.test(command);
-  for (const pattern of loadConfig(root).git?.blocked || []) {
+  const blocked = loadConfig(root).git?.blocked || [];
+  if (inEvaluator) {
+    for (const verb of CHANGES_CHECKOUT) {
+      if (gitCommandRegex(verb).test(unquoted)) block(`an evaluator does not change the checkout ("git ${verb}"). Report the finding; the fix step changes the code.`);
+    }
+  }
+  for (const pattern of blocked) {
     const re = gitCommandRegex(pattern);
     if (re.test(unquoted) || (runsAShell && re.test(command.replace(/['"]/g, ' ')))) {
       block(`"git ${pattern}" is blocked in this project (.forge/config.json → git.blocked). Ask the user to run it, or to remove it from the list.`);
@@ -44,6 +55,7 @@ function checkEdit(filePath) {
   const root = findProjectRoot(dirname(file));
   if (!root) return;
   const runsDir = resolve(root, loadConfig(root).paths?.runs || '.forge/runs') + sep;
+  if (inEvaluator && !file.startsWith(runsDir)) block('an evaluator only writes its report in the run folder. Report the finding; the fix step changes the code.');
   if (!file.startsWith(runsDir)) return;
   const name = basename(file);
   if (name === 'contract.json' && existsSync(file)) block('contract.json is append-only through the script. Use contract.mjs set|amend (see the forge skills).');

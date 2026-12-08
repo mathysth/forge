@@ -50,8 +50,10 @@ ticket, and that gets stricter about the project's mistakes over time.
 | `scripts/ticket.mjs` + `scripts/trackers/` | Tickets from GitLab, GitHub, Linear, Jira or Markdown files, in one shape | `forge:intake` |
 | `scripts/contract.mjs` | The requirements of a run and what each check proved | plan, checks, report |
 | `scripts/workflow.mjs` | List, validate and save the project's workflows | `/forge:workflow`, install |
+| `scripts/learn.mjs` | The traces of past runs the learning pass reads, and which runs it already read | correct |
+| `scripts/tests.mjs` | Test files the change deleted or weakened | verify |
 | `scripts/principles.mjs` | The design principles (SOLID by default) agents apply | implement, design |
-| `scripts/ui.mjs` + `ui/index.html` | The web editor to draw workflows | `forge ui` |
+| `scripts/ui.mjs` + `app/` | The web app (Vue + TypeScript) to draw workflows, served in Docker; the previous editor `ui/index.html` stays at `/legacy` until the app replaces it | `forge ui` |
 | `scripts/lib/` | Project config, workflow rules, skill discovery, CLI helpers | scripts, hooks, CLI |
 | `hooks/` | `guard.mjs` before each action, `check-edited.mjs` after each edit | Claude Code |
 | `bin/forge.mjs` + `cli/` | The `forge` command: install, ui, check, doctor, add, update | the user, in a terminal |
@@ -68,10 +70,17 @@ pastes, and turns each recurring mistake into the strongest guard that works: a 
 test, a check after each edit, and only as a last resort a written rule in `.forge/rules/`. Every
 later run plans, codes and verifies against those rules.
 
+This also runs on its own. When a run ends, `run.mjs next` says whether runs changed since the
+last pass (`learn.mjs` keeps track in the runs folder); the orchestrator then starts a fresh agent
+with `/forge:correct auto`. It reads the traces of recent runs (questions and answers, failing
+reports, lessons), keeps what appears in two runs or more, writes it as a rule, and the plan step
+applies those defaults instead of asking. Stronger guards stay proposals.
+
 ## Choices worth knowing
 
-- **No build, one dependency.** Plain Node.js modules and a single-file web page; only the installer
-  uses a library (`@clack/prompts`). Nothing to compile when forge updates.
+- **No build for the plugin.** The plugin, scripts and hooks are plain Node.js modules; only the
+  installer uses a library (`@clack/prompts`). The web app in `app/` is the one part that is built
+  (Vite), and Docker builds it when `forge ui` starts, so nothing needs compiling by hand.
 - **Files over memory.** Everything a run knows is on disk in its folder, so a run survives the end of
   a session and anyone can read why it did what it did.
 - **The user's chain, the user's rules.** forge ships templates but imposes no workflow, no tracker

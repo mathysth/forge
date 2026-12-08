@@ -28,3 +28,11 @@ export function slugBranch(id, title) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   return `${id}-${slug}`.slice(0, 100).replace(/-+$/, '');
 }
+
+// GET on a tracker's REST API with the token read from an env var; parsed JSON, or a readable error.
+export async function getJson(url, headers, tokenEnv) {
+  if (!process.env[tokenEnv]) throw new Error(`${tokenEnv} is not set: export it with an API token, or set "via" to "cli" or "mcp"`);
+  const res = await fetch(url, { headers });
+  if (!res.ok) throw new Error(`GET ${url} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return res.json();
+}

@@ -57,7 +57,7 @@
       "id": "fix",
       "skill": "forge:fix",
       "args": "{run_dir} {failed_reports}",
-      "context": "main",
+      "context": "fresh",
       "stop": "never"
     },
     {

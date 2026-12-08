@@ -35,6 +35,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFil
 import { dirname, join, relative, resolve } from 'node:path';
 import { fail, parseArgs, printJson } from './lib/cli.mjs';
 import { findProjectRoot, loadConfig } from './lib/config.mjs';
+import { learningEnabled, learningRoot, pendingRuns } from './lib/learn.mjs';
 import { pickWorkflow, ruleTargetErrors, validateWorkflow, workflowHome } from './lib/workflow.mjs';
 
 const now = () => new Date().toISOString();
@@ -68,7 +69,15 @@ function cmdNext(runDir) {
     step.history.push({ round: loop.round, skipped: failed.length === 0 ? 'all checks passed' : `max rounds (${loop.max}) reached` });
     writeState(path, state);
   }
-  printJson({ done: true, run_dir: runDir });
+  printJson({ done: true, run_dir: runDir, learn: learnHint() });
+}
+
+// A finished run is the moment to look for what keeps coming back across runs (forge:correct auto).
+function learnHint() {
+  const root = learningRoot();
+  if (!root || !learningEnabled(root)) return undefined;
+  const runs = pendingRuns(root);
+  return runs.length ? { runs: runs.length, message: 'Run the learning pass: a fresh subagent with /forge:correct auto (see forge:run, End).' } : undefined;
 }
 
 function cmdDone(runDir, stepId, opts) {
@@ -226,8 +235,11 @@ function initialStepState(step, placeholders, config) {
     id: step.id,
     skill: step.skill,
     args: fillPlaceholders(step.args, placeholders),
-    context: step.context || 'main',
+    // A model or an effort can only be set on a new agent: such a step leaves the session.
+    context: step.model || step.effort ? 'fresh' : step.context || 'main',
     agent: step.agent || null,
+    model: step.model || null,
+    effort: step.effort || null,
     stop: step.stop || 'never',
     verdict_required: Boolean(step.verdict),
     outputs: step.outputs || [],
@@ -322,6 +334,8 @@ function nextFixStep(step, loop, failed, state, runDir) {
     step: stepForAgent(step, reports.join(' '), state.notes),
     loop: { id: loop.id, round: loop.round + 1, max: loop.max },
     failed_checks: failed.map((s, i) => ({ id: s.id, report: reports[i] })),
+    // The previous fix did not get these checks green: more of the same approach rarely does.
+    ...(loop.round > 0 ? { retry: `Round ${loop.round} did not fix it. Before changing code, write in progress.md the premise the previous fix relied on, test it against the code or by running it, and change approach if it is wrong.` } : {}),
   };
 }
 
