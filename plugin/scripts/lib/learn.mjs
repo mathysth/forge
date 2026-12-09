@@ -6,7 +6,7 @@
 // learned.json, in the runs folder (ignored by git like the runs), remembers which runs were already
 // read, and when, so a finished run triggers one learning pass, not one per resume.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { findProjectRoot, loadConfig } from './config.mjs';
 
@@ -88,22 +88,91 @@ function traces(root, { dir, rel }) {
   };
 }
 
+const rulesDirOf = (root) => resolve(root, loadConfig(root).paths?.rules || '.forge/rules');
+
+function readRules(root) {
+  const dir = rulesDirOf(root);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => {
+    const text = readFileSync(join(dir, f), 'utf8');
+    const field = (key) => text.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'))?.[1].replace(/\s+#.*$/, '').trim() || null;
+    return {
+      file: relative(root, join(dir, f)),
+      title: text.match(/^#\s+(.+)$/m)?.[1] || f,
+      source: field('source'),
+      enforced_by: field('enforced_by'),
+      evidence: (field('evidence') || '').split(',').map((e) => e.trim()).filter(Boolean),
+      updated: statSync(join(dir, f)).mtime.toISOString(),
+      text,
+    };
+  });
+}
+
 export function collect(root) {
   const since = new Date(Date.now() - WINDOW_DAYS * 864e5).toISOString();
   const pending = pendingRuns(root);
-  const rulesDir = resolve(root, loadConfig(root).paths?.rules || '.forge/rules');
-  const rules = existsSync(rulesDir)
-    ? readdirSync(rulesDir).filter((f) => f.endsWith('.md')).map((f) => {
-        const text = readFileSync(join(rulesDir, f), 'utf8');
-        return { file: relative(root, join(rulesDir, f)), title: text.match(/^#\s+(.+)$/m)?.[1] || f, source: text.match(/^source:\s*(.+)$/m)?.[1] || null };
-      })
-    : [];
   return {
     project_root: root,
-    rules_dir: rulesDir,
+    rules_dir: rulesDirOf(root),
     pending,
     runs: runDirs(root).filter((r) => r.updated >= since || pending.includes(r.rel)).map((r) => traces(root, r)).filter((t) => t.questions.length || t.decisions || t.failing_reports.length || t.lessons),
-    rules,
+    rules: readRules(root).map(({ file, title, source }) => ({ file, title, source })),
+  };
+}
+
+const RULE_ID = /^[a-z][a-z0-9-]{1,60}$/;
+// A rule the user writes in the app: one sentence as its title and a markdown body (Why, Bad/Good
+// or When/Default, as in templates/rule.md). `evidence` are run folders relative to the runs folder.
+export function writeRule(root, { id, title, body, evidence = [] }) {
+  if (!RULE_ID.test(id || '')) throw new Error('the rule id must be lowercase words joined by dashes');
+  if (!title?.trim()) throw new Error('write the rule in one sentence');
+  const file = join(rulesDirOf(root), `${id}.md`);
+  if (existsSync(file)) throw new Error(`a rule named "${id}" already exists`);
+  const runs = evidence.map((e) => relative(root, join(runsBase(root), e))).join(', ');
+  const head = ['---', `id: ${id}`, 'enforced_by: text', `source: written in the app on ${new Date().toISOString().slice(0, 10)}`, `evidence: ${runs}`, '---', ''];
+  mkdirSync(rulesDirOf(root), { recursive: true });
+  writeFileSync(file, [...head, `# ${title.trim().replace(/\n/g, ' ')}`, '', (body || '').trim(), ''].join('\n'));
+  return relative(root, file);
+}
+
+function rulePath(root, file) {
+  const path = resolve(root, file || '');
+  if (!path.startsWith(rulesDirOf(root) + '/') || !path.endsWith('.md') || !existsSync(path)) throw new Error('no such rule');
+  return path;
+}
+
+export const deleteRule = (root, file) => rmSync(rulePath(root, file));
+
+export function editRule(root, file, text) {
+  if (!/^#\s+\S/m.test(text || '')) throw new Error('a rule needs its sentence as a "# " heading');
+  writeFileSync(rulePath(root, file), text.endsWith('\n') ? text : `${text}\n`);
+}
+
+// What the app shows of learning: the rules forge wrote and, per run, what it left to learn from
+// and whether forge:correct has read it yet.
+export function history(root) {
+  const { mined } = readLedger(root);
+  const base = runsBase(root);
+  return {
+    enabled: learningEnabled(root),
+    rules_dir: relative(root, rulesDirOf(root)),
+    runs_dir: relative(root, base),
+    rules: readRules(root).map((r) => ({ ...r, evidence: r.evidence.map((e) => relative(base, resolve(root, e))) })),
+    runs: runDirs(root).map((r) => {
+      const t = traces(root, r);
+      return {
+        dir: relative(base, r.dir),
+        ticket: t.ticket,
+        workflow: t.workflow,
+        created_at: t.created_at,
+        updated: r.updated,
+        read_at: mined[r.rel] || null,
+        lessons: t.lessons,
+        failing: t.failing_reports.map(({ step, skill, verdict }) => ({ step, skill, verdict })),
+        questions: t.questions.length,
+        decisions: !!t.decisions,
+      };
+    }).sort((a, b) => b.updated.localeCompare(a.updated)),
   };
 }
 

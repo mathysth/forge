@@ -1,4 +1,4 @@
-import type { AppState, NamedWorkflow, ProjectConfig, RunDetail, RunSummary, Workflow } from './types';
+import type { AppState, HostInfo, Learning, NewRule, NamedWorkflow, Principle, ProjectConfig, RunDetail, RunSummary, Workflow } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, readonly errors: string[] = []) {
@@ -22,6 +22,7 @@ type WorkflowsState = { default: string | null; workflows: NamedWorkflow[] };
 
 export const api = {
   state: () => request<AppState>('GET', '/api/state'),
+  agent: (name: string) => request<{ name: string; path: string; content: string }>('GET', `/api/agent?name=${encodeURIComponent(name)}`),
   skill: (name: string) => request<{ name: string; path: string; content: string }>('GET', `/api/skill?name=${encodeURIComponent(name)}`),
   dirs: (path: string) => request<{ path: string; parent: string; forge: boolean; dirs: { name: string; forge: boolean }[] }>('GET', `/api/dirs?path=${encodeURIComponent(path)}`),
   validate: (workflow: Workflow, name: string) => request<{ errors: string[] }>('POST', '/api/validate', { workflow, name }),
@@ -30,8 +31,18 @@ export const api = {
   setDefault: (name: string) => request<WorkflowsState>('POST', '/api/default', { name }),
   runs: () => request<{ runs: RunSummary[] }>('GET', '/api/runs'),
   run: (dir: string) => request<RunDetail>('GET', `/api/run?dir=${encodeURIComponent(dir)}`),
+  archiveRun: (dir: string, archived: boolean) => request<{ run: RunSummary }>('POST', '/api/run-archive', { dir, archived }),
+  deleteRun: (dir: string) => request<{ ok: true }>('POST', '/api/run-delete', { dir }),
+  learning: () => request<Learning>('GET', '/api/learning'),
+  writeRule: (rule: NewRule) => request<Learning & { file: string }>('POST', '/api/rule', { rule }),
+  editRule: (file: string, text: string) => request<Learning>('POST', '/api/rule-edit', { file, text }),
+  deleteRule: (file: string) => request<Learning>('POST', '/api/rule-delete', { file }),
   runFile: (dir: string, file: string) => request<{ content: string }>('GET', `/api/run-file?dir=${encodeURIComponent(dir)}&file=${encodeURIComponent(file)}`),
-  config: () => request<{ config: ProjectConfig; options: { via: Record<string, string[]>; runtime: string[] } }>('GET', '/api/config'),
+  config: () => request<{ config: ProjectConfig; options: { via: Record<string, string[]>; runtime: string[] }; defaults: ProjectConfig }>('GET', '/api/config'),
+  host: () => request<HostInfo>('GET', '/api/host'),
+  principles: () => request<{ principles: Principle[] }>('GET', '/api/principles'),
+  savePrinciple: (name: string, text: string, create: boolean) => request<{ principles: Principle[] }>('POST', '/api/principle', { name, text, create }),
+  deletePrinciple: (name: string) => request<{ principles: Principle[] }>('POST', '/api/principle-delete', { name }),
   saveConfig: (config: ProjectConfig) => request<{ config: ProjectConfig }>('POST', '/api/config', { config }),
   copy: (folder: string, name: string, workflow: Workflow, overwrite = false) => request<{ warnings: string[] }>('POST', '/api/copy', { folder, name, workflow, overwrite }),
 };

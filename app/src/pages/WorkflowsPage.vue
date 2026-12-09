@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../lib/confirm';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Copy, Download, Ellipsis, FolderOpen, Pencil, Plus, Search, Share2, Trash2, Upload, Zap } from 'lucide-vue-next';
@@ -45,9 +46,9 @@ const makeDefault = (name: string) => run(() => api.setDefault(name), (answer) =
   toast(`${name} is now the default workflow`);
 });
 
-function remove(name: string) {
+async function remove(name: string) {
   menu.value = null;
-  if (!confirm(`Delete the workflow "${name}"? Its file is removed.`)) return;
+  if (!(await ask(`Delete ${name}?`, `The file .forge/workflows/${name}.json is removed. Runs already made with it stay.`, { confirm: 'Delete workflow', danger: true }))) return;
   run(() => api.remove(name), (answer) => {
     applyWorkflows(answer);
     toast(`Deleted ${name}`);

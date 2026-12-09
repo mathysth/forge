@@ -188,7 +188,7 @@ Every save goes through the same validation as the CLI. The server listens on `1
 | `notes` | none | text | Instructions given to the agent with the skill; they win over the skill's defaults. |
 | `rules` | none | list | Special cases, see below. |
 
-Top-level keys: `version` (`2`), `name`, `description`, `input` (`ticket` \| `merge-request`), `notes` (given to every step), `steps`, `loops`, `layout` (editor positions only).
+Top-level keys: `version` (`2`), `name`, `description`, `input` (`ticket` \| `merge-request`), `notes` (given to every step), `steps`, `loops`, `layout` (editor positions only: `{ "<step id>": { "x": 640, "y": 140, "z": 1 } }`, ignored when running).
 
 ### What a step receives (placeholders)
 

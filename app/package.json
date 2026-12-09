@@ -8,11 +8,18 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@tiptap/markdown": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/vue-3": "^3.35.2",
     "lucide-vue-next": "^1.0.0",
+    "markdown-it": "^15.0.3",
+    "shiki": "^4.6.1",
     "vue": "^3.5.47",
     "vue-router": "^5.6.1"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.1.1",
     "typescript": "^6.0.3",

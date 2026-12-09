@@ -19,7 +19,8 @@ rules and the absolute `rules_dir` to write to (the main checkout, also from a w
 From the argument:
 - `auto`: those traces. A class counts only when it shows up in **2 runs or more** (distinct tickets),
   at least one of them in `pending`. Below that, write nothing.
-- a `run_dir` or `recent`: those traces for that run, or the runs of the last 14 days.
+- one or more `run_dir`s, or `recent`: the traces of those runs, or of the runs of the last 14 days.
+  Text after them says what to look at (e.g. "look at: code-review found problems"), from the app.
 - pasted review comments: the comments themselves.
 
 Group them into classes. Two kinds:

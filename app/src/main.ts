@@ -5,6 +5,7 @@ import WorkflowsPage from './pages/WorkflowsPage.vue';
 import SkillsPage from './pages/SkillsPage.vue';
 import EditorPage from './pages/EditorPage.vue';
 import RunsPage from './pages/RunsPage.vue';
+import LearningPage from './pages/LearningPage.vue';
 import ConnectionsPage from './pages/ConnectionsPage.vue';
 import SettingsPage from './pages/SettingsPage.vue';
 import './style.css';
@@ -18,6 +19,7 @@ const router = createRouter({
     { path: '/workflows/:name', component: EditorPage, props: true },
     { path: '/skills', component: SkillsPage },
     { path: '/runs', component: RunsPage },
+    { path: '/learning', component: LearningPage },
     { path: '/connections', component: ConnectionsPage },
     { path: '/settings', component: SettingsPage },
   ],

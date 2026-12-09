@@ -1,61 +1,73 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Link, Moon, Play, Plus, Puzzle, Settings2, Sun, Workflow } from 'lucide-vue-next';
+import { Brain, FolderGit2, Moon, Play, Plug, Plus, Puzzle, Settings2, Sun, Workflow } from 'lucide-vue-next';
 import { useAppState } from '../lib/state';
 import { useTheme } from '../lib/theme';
 
-defineEmits<{ create: [] }>();
 const { state } = useAppState();
 const { theme, toggle } = useTheme();
 const project = computed(() => state.value?.root.split('/').pop() ?? '');
-const nav = [
-  { to: '/workflows', label: 'Workflows', icon: Workflow },
-  { to: '/runs', label: 'Runs', icon: Play },
-  { to: '/skills', label: 'Skills', icon: Puzzle },
-  { to: '/connections', label: 'Connections', icon: Link },
-  { to: '/settings', label: 'Settings', icon: Settings2 },
+const parent = computed(() => state.value?.root.split('/').slice(-3, -1).join('/') ?? '');
+const groups = [
+  { label: 'Build', items: [
+    { to: '/workflows', label: 'Workflows', icon: Workflow },
+    { to: '/skills', label: 'Skills', icon: Puzzle },
+  ] },
+  { label: 'Follow', items: [{ to: '/runs', label: 'Runs', icon: Play }, { to: '/learning', label: 'Learning', icon: Brain }] },
+  { label: 'Project', items: [
+    { to: '/connections', label: 'Connections', icon: Plug },
+    { to: '/settings', label: 'Settings', icon: Settings2 },
+  ] },
 ];
 </script>
 
 <template>
   <div class="layout">
-    <header class="top">
-      <RouterLink to="/workflows" class="logo"><span class="dash">_</span>forge</RouterLink>
-      <span class="spacer" />
-      <button class="btn ghost icon" :title="theme === 'light' ? 'Dark mode' : 'Light mode'" @click="toggle">
-        <Moon v-if="theme === 'light'" :size="18" /><Sun v-else :size="18" />
-      </button>
-    </header>
     <aside class="side">
-      <RouterLink to="/workflows/new" class="btn brand create"><Plus :size="18" />Create</RouterLink>
-      <nav>
-        <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="item">
-          <component :is="item.icon" :size="18" />{{ item.label }}
-        </RouterLink>
-      </nav>
+      <RouterLink to="/workflows" class="logo">forge</RouterLink>
       <div class="project" :title="state?.root">
-        <span class="hint">Project</span>
-        <strong>{{ project }}</strong>
-        <code class="muted">{{ state?.root }}</code>
+        <span class="tile"><FolderGit2 :size="16" /></span>
+        <div class="name">
+          <strong>{{ project }}</strong>
+          <code>…/{{ parent }}</code>
+        </div>
       </div>
+      <RouterLink to="/workflows/new" class="btn brand create"><Plus :size="17" />New workflow</RouterLink>
+      <nav>
+        <div v-for="g in groups" :key="g.label" class="group">
+          <span class="label">{{ g.label }}</span>
+          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="item">
+            <component :is="item.icon" :size="17" />{{ item.label }}
+          </RouterLink>
+        </div>
+      </nav>
+      <button class="item theme" @click="toggle">
+        <Moon v-if="theme === 'light'" :size="17" /><Sun v-else :size="17" />{{ theme === 'light' ? 'Dark mode' : 'Light mode' }}
+      </button>
     </aside>
-    <main class="main"><slot /></main>
+    <main class="main"><div class="page"><slot /></div></main>
   </div>
 </template>
 
 <style scoped>
-.layout { display: grid; grid-template-columns: 232px 1fr; grid-template-rows: 56px 1fr; min-height: 100vh; }
-.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
-.logo { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
-.dash { color: var(--brand); }
-.side { display: flex; flex-direction: column; gap: 14px; padding: 16px 12px; border-right: 1px solid var(--border); background: var(--bg); }
-.create { width: 100%; height: 40px; border-radius: 6px; font-weight: 600; }
-nav { display: flex; flex-direction: column; gap: 2px; }
-.item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; font-weight: 500; }
+.layout { display: grid; grid-template-columns: 244px 1fr; height: 100vh; overflow: hidden; }
+.side { display: flex; flex-direction: column; gap: 14px; padding: 18px 12px 12px; border-right: 1px solid var(--border); background: var(--surface-2); overflow-y: auto; }
+.logo { padding: 0 10px; font-size: 21px; font-weight: 800; letter-spacing: -.03em; }
+.project { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-width: 0; }
+.tile { display: grid; place-items: center; flex: 0 0 28px; height: 28px; border-radius: 6px; background: var(--primary-soft); color: var(--primary); }
+.name { display: flex; flex-direction: column; min-width: 0; }
+.name strong { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name code { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.create { width: 100%; height: 38px; font-weight: 600; }
+nav { display: flex; flex-direction: column; gap: 14px; }
+.group { display: flex; flex-direction: column; gap: 1px; }
+.label { padding: 0 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; font-weight: 500; cursor: pointer; text-align: left; color: var(--text); }
+.item :deep(svg) { color: var(--muted); }
 .item:hover { background: var(--hover); }
-.item.router-link-active { background: var(--hover); color: var(--text); font-weight: 600; }
+.item.router-link-active { background: var(--surface); box-shadow: var(--shadow); font-weight: 600; }
 .item.router-link-active :deep(svg) { color: var(--brand); }
-.project { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-width: 0; }
-.project code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
-.main { min-width: 0; padding: 28px 36px; }
+.theme { margin-top: auto; }
+.main { min-width: 0; overflow-y: auto; }
+.page { max-width: 1240px; margin: 0 auto; padding: 28px 40px 48px; }
 </style>

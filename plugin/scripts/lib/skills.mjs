@@ -21,7 +21,33 @@ export function listSkills(root) {
   return found.filter((s) => (seen.has(s.name) ? false : seen.add(s.name)));
 }
 
-function enabledPluginSkills(root) {
+// The subagents a fresh-context step can run as: forge's, the project's, the user's and those of the
+// enabled plugins. An agent is { name, description, origin, path }.
+export function listAgents(root) {
+  const home = homedir();
+  const found = [
+    ...agentsIn(join(PLUGIN_ROOT, 'agents'), 'forge:', 'forge'),
+    ...(root ? agentsIn(join(root, '.claude', 'agents'), '', 'project') : []),
+    ...agentsIn(join(home, '.claude', 'agents'), '', 'yours'),
+    ...enabledPlugins(root).flatMap(({ plugin, installPath }) => agentsIn(join(installPath, 'agents'), `${plugin}:`, `plugin ${plugin}`)),
+  ];
+  const seen = new Set();
+  return found.filter((a) => (seen.has(a.name) ? false : seen.add(a.name)));
+}
+
+function agentsIn(dir, prefix, origin) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.md'))
+    .map((e) => {
+      const meta = readFrontMatter(join(dir, e.name));
+      return { name: `${prefix}${meta.name || basename(e.name, '.md')}`, description: meta.description || '', origin, path: join(dir, e.name) };
+    });
+}
+
+const enabledPluginSkills = (root) => enabledPlugins(root).flatMap(({ plugin, installPath }) => pluginSkills(installPath, plugin));
+
+function enabledPlugins(root) {
   const index = join(homedir(), '.claude', 'plugins', 'installed_plugins.json');
   if (!existsSync(index)) return [];
   const found = [];
@@ -32,7 +58,7 @@ function enabledPluginSkills(root) {
       const plugin = key.split('@')[0];
       if (plugin === 'forge' || disabled.has(key)) continue;
       const entry = Array.isArray(entries) ? entries[0] : entries;
-      if (entry?.installPath) found.push(...pluginSkills(entry.installPath, plugin));
+      if (entry?.installPath) found.push({ plugin, installPath: entry.installPath });
     }
   } catch { /* unreadable plugin index: skip */ }
   return found;

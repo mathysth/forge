@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { api } from './api';
 import { toast } from './toast';
 import type { ProjectConfig } from './types';
@@ -7,6 +7,7 @@ import type { ProjectConfig } from './types';
 export function useProjectConfig() {
   const config = ref<ProjectConfig | null>(null);
   const options = ref<{ via: Record<string, string[]>; runtime: string[] }>({ via: {}, runtime: [] });
+  const defaults = ref<ProjectConfig | null>(null);
   const dirty = ref(false);
   const errors = ref<string[]>([]);
   let saved = '';
@@ -15,6 +16,7 @@ export function useProjectConfig() {
     const answer = await api.config();
     config.value = answer.config;
     options.value = answer.options;
+    defaults.value = answer.defaults;
     saved = JSON.stringify(answer.config);
     dirty.value = false;
   }
@@ -34,6 +36,7 @@ export function useProjectConfig() {
     }
   }
 
+  watch(config, touch, { deep: true });
   load().catch((err) => (errors.value = [(err as Error).message]));
-  return { config, options, dirty, errors, touch, save, load };
+  return { config, options, defaults, dirty, errors, touch, save, load };
 }

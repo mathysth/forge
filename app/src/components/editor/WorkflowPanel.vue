@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { ask } from '../../lib/confirm';
 import { computed, ref } from 'vue';
 import { Copy, Download, FolderOpen, Minus, Plus, Settings2, Share2, Trash2, X } from 'lucide-vue-next';
 import FolderBrowser from '../FolderBrowser.vue';
 import Segmented from '../Segmented.vue';
 import { useEditor } from '../../lib/editor';
-import { toDraft } from '../../lib/model';
 import type { InputValue } from '../../lib/types';
 
 const emit = defineEmits<{ close: []; duplicate: []; copy: []; export: []; remove: [] }>();
@@ -23,14 +23,10 @@ function setInput(value: InputValue) {
   draft.value.input = value;
   changed();
 }
-function updateFromTemplate() {
+async function updateFromTemplate() {
   const preset = state.value?.presets.find((p) => p.id === template.value);
-  if (!preset || !confirm(`Replace the steps and retry loops of ${fileName.value} with the latest "${preset.name}" template? Steps you added yourself are dropped. Nothing is saved until you click Save.`)) return;
-  const fresh = toDraft(preset.workflow);
-  draft.value.steps = fresh.steps;
-  draft.value.loops = fresh.loops;
-  editor.selected.value = null;
-  changed();
+  if (!preset || !(await ask('Update from the template?', `The steps and retry loops of ${fileName.value} are replaced with the latest "${preset.name}" template. Steps you added yourself are dropped. Nothing is saved until you click Save.`, { confirm: 'Update steps' }))) return;
+  editor.applyTemplate(preset.id);
 }
 function addLoop() {
   let n = draft.value.loops.length + 1;

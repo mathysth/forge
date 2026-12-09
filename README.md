@@ -1,6 +1,6 @@
 <h1 align="center">forge</h1>
 
-<p align="center"><b>Your ticket workflow, run by Claude Code. You only step in where you choose to.</b></p>
+<p align="center"><b>Automate your AI coding workflow, and make it better with every ticket.</b></p>
 
 <p align="center">
   <a href="#install">Install</a> ·
@@ -11,6 +11,8 @@
 
 ---
 
+forge is a Claude Code plugin with a web app to **automate** the way you work with AI on tickets, and to **improve** it run after run.
+
 You already have a way of shipping a ticket: read it, code it, check it matches what was asked, get it reviewed, fix what's wrong, test it in the browser. forge lets you draw that chain once, then hand it any ticket:
 
 ```
@@ -19,12 +21,24 @@ You already have a way of shipping a ticket: read it, code it, check it matches 
 
 Claude Code goes through every step in order, sends the reviews to fresh agents that never saw the code being written, loops back to fix what failed (twice at most, or whatever you set), and stops with a report. Then you commit, or a ship step does it if you put one in your workflow: commit, push, merge request, with or without your go first. Your call.
 
+Every run leaves traces: checks that failed, questions you answered, lessons a step wrote down. forge reads them, spots what keeps coming back and turns it into rules the next runs follow. You see all of it, and can change it, in the app.
+
 ## See it in action
 
 <p align="center">
   <img src="docs/images/editor.png" alt="The forge workflow editor" width="900">
-  <br><em>The workflow editor: steps in the middle, what runs when a check fails on the right, a special case on the left.</em>
+  <br><em>Draw the workflow: steps in the middle, what runs when a check fails on the right, a special case on the left.</em>
 </p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/step.png" alt="Step settings: who runs it, which model, which agent"><br><em>Tune each step: your session or a fresh agent, the model and version, the effort, the agent. Read any skill or agent before using it.</em></td>
+    <td width="50%"><img src="docs/images/run.png" alt="A run: steps, checks, files and what forge learns from it"><br><em>Follow a run: each step and its verdict, the reports of every round, what must be true, and what forge learns from it. Archive or delete it when done.</em></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/images/learning.png" alt="The Learning page: rules forge follows and what keeps coming back" width="900"><br><em>See what forge learned: the rules it follows, and what came back across tickets. Turn a pattern into a rule in one click, or edit and delete any rule.</em></td>
+  </tr>
+</table>
 
 ## What it does
 
@@ -37,6 +51,8 @@ Claude Code goes through every step in order, sends the reviews to fresh agents 
 | **Leaves your checkout alone** | Optional: each ticket gets its own git worktree in `.forge/worktrees/`, with your `.env` and dependencies. Run several tickets side by side. |
 | **Git your way** | You pick at install which git commands agents may never run (force push, `reset --hard`, `rebase`… are suggested). Commit and push happen only if your workflow has a ship step. Your linters run after every edit. |
 | **Works with your tracker** | GitLab, GitHub, Linear, Jira, or plain markdown files. |
+| **Learns, and shows you what** | Recurring mistakes and answers become rules in `.forge/rules/`. The Learning page lists them; write, edit or delete them in a rich editor. |
+| **Your design principles** | SOLID by default. Add your own or adapt forge's in Settings: Claude follows them and the design review checks them. |
 
 ## It gets better the more you use it
 
@@ -49,7 +65,7 @@ forge keeps what it learns about your project in `.forge/`, and every run reads 
 
 Two more things grow with use: **`.forge/features/`**, a map of how to reach and drive each screen of your app, so browser checks stop searching for it (`/forge:features`), and **`.forge/calibration/`**, examples of what your project counts as a pass or a fail, so reviews judge like your team.
 
-Run `/forge:correct recent` every week or so: the more tickets go through forge, the fewer mistakes come back.
+Run `/forge:correct recent` every week or so: the more tickets go through forge, the fewer mistakes come back. The **Learning** page of `forge ui` shows where it stands: the rules forge follows, what keeps coming back and which runs it has not read yet. From there, **Ask forge** copies the `/forge:correct` command for a pattern, and **Write it myself** opens the rule editor.
 
 ## When to reach for forge
 
@@ -94,7 +110,7 @@ You need Node 18+, git and Claude Code. Your tracker's CLI (`glab`, `gh`), API k
 
 ## Your first run
 
-1. **Draw your workflow.** `forge ui` opens the app in your browser (it runs in Docker). Start from a template or add steps with **+**, then on a check choose **if it fails…** and the step that fixes it. The same app shows your runs, your tracker connections and the project settings.
+1. **Draw your workflow.** `forge ui` opens the app in your browser (it runs in Docker). Start from a template or add steps with **+**, then on a check choose **if it fails…** and the step that fixes it. The same app shows your runs, what forge learned, your tracker connections and the project settings.
 2. **Run a ticket.** In Claude Code: `/forge:run 123`.
 3. **Answer if asked, then review.** forge pauses for questions it can't decide alone, and at the end with `final.md`: what was done, the evidence, how to test it by hand, a commit message.
 
@@ -102,7 +118,7 @@ You need Node 18+, git and Claude Code. Your tracker's CLI (`glab`, `gh`), API k
 
 ```bash
 forge install            # set up forge in this project
-forge ui                 # workflows, runs, connections and settings in the browser
+forge ui                 # workflows, runs, learning, connections and settings in the browser
 forge check              # validate the config and every workflow
 forge doctor             # which tools forge can use here
 forge add flow.json      # install a workflow a colleague exported
@@ -129,6 +145,8 @@ forge update             # get the latest forge
   config.json      what install detected: tracker, branches, checks
   workflows/       your workflows, one file each
   runs/            one folder per ticket: the ticket, reports, final.md
+  rules/           what forge learned: one rule per file, read by every run
+  principles/      your own design principles, if you add some
   worktrees/       one checkout per ticket, if you turned worktrees on
 ```
 

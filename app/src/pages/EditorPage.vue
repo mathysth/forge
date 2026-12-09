@@ -1,25 +1,27 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { ask } from '../lib/confirm';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, Code, Maximize, Minus, Moon, Pencil, Play, Plus, Puzzle, RefreshCw, Settings2, Signpost, Sun, TriangleAlert, Wrench } from 'lucide-vue-next';
+import { ArrowLeft, CircleCheck, Code, Info, Moon, Pencil, Plus, RefreshCw, Settings2, Sun, TriangleAlert } from 'lucide-vue-next';
 import CopyDialog from '../components/CopyDialog.vue';
 import Modal from '../components/Modal.vue';
 import NewWorkflowDialog from '../components/NewWorkflowDialog.vue';
 import SkillPicker from '../components/SkillPicker.vue';
 import SkillReader from '../components/SkillReader.vue';
 import Toggle from '../components/Toggle.vue';
+import FlowCanvas from '../components/editor/FlowCanvas.vue';
 import IssuesPanel from '../components/editor/IssuesPanel.vue';
-import StepCard from '../components/editor/StepCard.vue';
 import StepPanel from '../components/editor/StepPanel.vue';
 import WorkflowPanel from '../components/editor/WorkflowPanel.vue';
 import { api } from '../lib/api';
 import { createEditor, provideEditor } from '../lib/editor';
 import { downloadWorkflow } from '../lib/files';
-import { addFixStep, clean, duplicateStep, errorsOf, indexOfId, insertStep, kindOf, loopFixedBy, loopOfCheck, moveStep, newRule, removeStep } from '../lib/model';
+import { addFixStep, clean, duplicateStep, indexOfId, insertStep, newRule, removeStep } from '../lib/model';
+import { makeRoom } from '../lib/layout';
 import { useAppState } from '../lib/state';
 import { useTheme } from '../lib/theme';
 import { toast } from '../lib/toast';
-import type { InputValue, Step } from '../lib/types';
+import type { InputValue } from '../lib/types';
 
 const props = defineProps<{ name: string }>();
 const route = useRoute();
@@ -32,7 +34,6 @@ const { draft, fileName, current, errors, dirty, selected, changed } = editor;
 
 const panel = ref<'step' | 'settings' | 'issues' | null>(null);
 const missing = ref(false);
-const zoom = ref(1);
 const picking = ref<{ at: number } | { fixOf: string } | null>(null);
 const reading = ref<string | null>(null);
 const showJson = ref(false);
@@ -51,24 +52,18 @@ function load() {
     panel.value = null;
   } else missing.value = true;
 }
-watch(() => [props.name, route.query.new], load, { immediate: true });
+watch(() => [props.name, route.query.new], () => {
+  load();
+  nextTick(() => flowCanvas.value?.center());
+}, { immediate: true });
 
-// ---- The canvas: one row per main step; a fix step hangs on the side of the last check it repairs.
-interface Row { step: Step; index: number; fix?: { step: Step; index: number; checks: string[]; loopId: string } }
-const rows = computed<Row[]>(() => {
-  const out: Row[] = [];
-  draft.value.steps.forEach((step, index) => {
-    const loop = loopFixedBy(draft.value, step.id);
-    const anchor = loop ? out.find((r) => r.step.id === loop.checks[loop.checks.length - 1]) : undefined;
-    if (loop && anchor) anchor.fix = { step, index, checks: loop.checks, loopId: loop.id };
-    else out.push({ step, index });
-  });
-  return out;
-});
-const after = (row: Row) => (row.fix ? row.fix.index : row.index) + 1;
+const flowCanvas = ref<InstanceType<typeof FlowCanvas>>();
+async function applyTemplate() {
+  const preset = editor.templateUpdate.value;
+  if (preset && (await ask('Update from the template?', `The steps and retry loops are replaced with the latest "${preset.name}" template. Steps you added yourself are dropped. Nothing is saved until you click Save.`, { confirm: 'Update steps' }))) editor.applyTemplate(preset.id);
+}
+
 const selectedStep = computed(() => draft.value.steps.find((s) => s.id === selected.value) ?? null);
-const loopOf = (id: string) => draft.value.loops.find((l) => l.id === id);
-const triggerLabel = computed(() => (draft.value.input === 'merge-request' ? 'Merge request' : 'Ticket'));
 
 function select(id: string) {
   selected.value = id;
@@ -81,6 +76,7 @@ function closePanel() {
 
 function add(at: number, skill: string) {
   const step = insertStep(draft.value, at, skill, editor.skills.value);
+  makeRoom(draft.value, step.id);
   changed();
   toast(`Added ${step.id}${step.verdict ? ' as a check' : ''}. Click the card to change its settings.`);
 }
@@ -103,13 +99,6 @@ function duplicate(id: string) {
   changed();
   select(copy.id);
 }
-function move(row: Row, by: -1 | 1) {
-  const i = rows.value.indexOf(row);
-  const target = rows.value[i + by];
-  if (!target) return;
-  moveStep(draft.value, row.index, by < 0 ? target.index : after(target));
-  changed();
-}
 async function addCase(id: string) {
   select(id);
   await new Promise((r) => requestAnimationFrame(r));
@@ -119,17 +108,6 @@ async function addCase(id: string) {
     step.rules = [...(step.rules || []), newRule(editor.otherWorkflows.value)];
     changed();
   }
-}
-
-// ---- Drag a card onto a "+" to move it there.
-const dragging = ref<number | null>(null);
-const dropAt = ref<number | null>(null);
-function drop(at: number) {
-  if (dragging.value !== null) {
-    moveStep(draft.value, dragging.value, at);
-    changed();
-  }
-  dragging.value = dropAt.value = null;
 }
 
 // ---- Save
@@ -173,7 +151,7 @@ async function duplicateWorkflow(name: string, input: InputValue) {
   }
 }
 async function deleteWorkflow() {
-  if (!current.value || !confirm(`Delete the workflow "${current.value}"? Its file is removed.`)) return;
+  if (!current.value || !(await ask(`Delete ${current.value}?`, `The file .forge/workflows/${current.value}.json is removed. Runs already made with it stay.`, { confirm: 'Delete workflow', danger: true }))) return;
   try {
     applyWorkflows(await api.remove(current.value));
     toast(`Deleted ${current.value}`);
@@ -187,13 +165,6 @@ function exportIt() {
   downloadWorkflow(fileName.value || 'workflow', clean(draft.value));
   toast(`${fileName.value}.json downloaded. To install it: forge add ${fileName.value}.json, or Import`);
 }
-
-const status = computed(() => {
-  if (!draft.value.steps.length) return 'empty';
-  if (errors.value.length) return `${errors.value.length} issue${errors.value.length > 1 ? 's' : ''}`;
-  if (dirty.value) return current.value ? 'unsaved changes' : 'not saved yet';
-  return 'saved';
-});
 
 const onKey = (e: KeyboardEvent) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -210,104 +181,51 @@ onUnmounted(() => {
   document.removeEventListener('keydown', onKey);
   window.removeEventListener('beforeunload', onUnload);
 });
-onBeforeRouteLeave((to) => !dirty.value || to.path === `/workflows/${fileName.value}` || confirm('Discard the unsaved changes of this workflow?'));
+onBeforeRouteLeave((to) => !dirty.value || to.path === `/workflows/${fileName.value}` || ask('Leave without saving?', 'Your changes to this workflow are not saved and will be lost.', { confirm: 'Discard changes', danger: true }));
 </script>
 
 <template>
   <div class="editor">
     <header class="bar">
-      <RouterLink to="/workflows" class="back" aria-label="Back to workflows"><ArrowLeft :size="20" /></RouterLink>
-      <button class="title" title="Workflow settings" @click="panel = 'settings'">
-        <span class="name">{{ draft.name || fileName || 'untitled' }} <Pencil :size="14" /></span>
-        <span class="sub"><span class="mono">{{ fileName }}.json</span> · {{ status }}</span>
-      </button>
-      <RouterLink to="/workflows" class="logo"><span class="dash">_</span>forge</RouterLink>
-      <div class="right">
-        <label class="default" :title="current ? 'Used when several workflows fit and you do not pass --workflow' : 'Save it first'">
-          <Toggle :model-value="isDefault" :disabled="!current || isDefault" label="Default workflow" @update:model-value="makeDefault" />
-          <span>{{ isDefault ? 'Default' : 'Not default' }}</span>
-        </label>
-        <button class="btn save" :class="canSave ? 'primary' : 'fix'" @click="save">{{ canSave ? (dirty ? 'Save' : 'Saved') : errors.length ? 'Fix to save' : 'Save' }}</button>
-      </div>
+      <RouterLink to="/workflows" class="back" aria-label="Back to workflows"><ArrowLeft :size="18" /></RouterLink>
+      <nav class="crumbs">
+        <RouterLink to="/workflows">Workflows</RouterLink>
+        <span>/</span>
+        <button class="title" title="Rename and edit the workflow settings" @click="panel = 'settings'">{{ draft.name || fileName || 'untitled' }}<Pencil :size="13" /></button>
+      </nav>
+      <span v-if="errors.length" class="state bad"><TriangleAlert :size="14" />{{ errors.length }} issue{{ errors.length > 1 ? 's' : '' }}</span>
+      <span v-else-if="dirty" class="state unsaved"><span class="dot" />{{ current ? 'Unsaved changes' : 'Not saved yet' }}</span>
+      <span v-else class="state saved"><CircleCheck :size="14" />Saved</span>
+      <span class="spacer" />
+      <label class="default" :title="current ? 'Used when several workflows fit and you do not pass --workflow' : 'Save it first'">
+        <Toggle :model-value="isDefault" :disabled="!current || isDefault" label="Default workflow" @update:model-value="makeDefault" />
+        <span>Default</span>
+      </label>
+      <button class="btn primary save" :disabled="!dirty && canSave" @click="save">{{ !canSave && errors.length ? 'Fix issues to save' : dirty ? 'Save' : 'Saved' }}</button>
     </header>
+    <div v-if="editor.templateUpdate.value" class="banner">
+      <Info :size="16" />
+      <span>The forge template <strong>{{ editor.templateUpdate.value.name }}</strong> has changed since this workflow was made from it.</span>
+      <button class="btn sm" @click="applyTemplate"><RefreshCw :size="14" />Update from the template</button>
+    </div>
 
     <div class="body">
       <nav class="rail">
-        <button :class="{ on: panel === 'issues' }" title="Issues" @click="panel = panel === 'issues' ? null : 'issues'">
-          <TriangleAlert :size="22" /><span v-if="errors.length" class="count">{{ errors.length }}</span>
+        <button :class="{ on: panel === 'settings' }" @click="panel = panel === 'settings' ? null : 'settings'"><Settings2 :size="19" /><span>Settings</span></button>
+        <button :class="{ on: panel === 'issues' }" @click="panel = panel === 'issues' ? null : 'issues'">
+          <TriangleAlert :size="19" /><span>Issues</span><b v-if="errors.length" class="count">{{ errors.length }}</b>
         </button>
-        <button :class="{ on: panel === 'settings' }" title="Workflow settings" @click="panel = panel === 'settings' ? null : 'settings'"><Settings2 :size="22" /></button>
-        <button title="Add a step" @click="picking = { at: draft.steps.length }"><Puzzle :size="22" /></button>
-        <button title="See the JSON" @click="showJson = true"><Code :size="22" /></button>
+        <button @click="picking = { at: draft.steps.length }"><Plus :size="19" /><span>Add step</span></button>
+        <button @click="showJson = true"><Code :size="19" /><span>JSON</span></button>
         <span class="spacer" />
-        <button :title="theme === 'light' ? 'Dark mode' : 'Light mode'" @click="toggleTheme"><Moon v-if="theme === 'light'" :size="22" /><Sun v-else :size="22" /></button>
+        <button @click="toggleTheme"><Moon v-if="theme === 'light'" :size="19" /><Sun v-else :size="19" /><span>{{ theme === 'light' ? 'Dark' : 'Light' }}</span></button>
       </nav>
 
-      <main class="canvas" @click.self="closePanel">
-        <div v-if="missing" class="empty">
-          <h2>No workflow named {{ name }}</h2>
-          <RouterLink to="/workflows" class="btn">Back to workflows</RouterLink>
-        </div>
-        <div v-else class="flow" :style="{ transform: `scale(${zoom})` }" @click.self="closePanel">
-          <div class="start"><Play :size="14" />{{ triggerLabel }} given to <code>/forge:run</code></div>
-          <div class="link" :class="{ drop: dropAt === 0 }" @dragover.prevent="dropAt = 0" @dragleave="dropAt = null" @drop="drop(0)">
-            <button class="plus" title="Add a step here" @click="picking = { at: 0 }"><Plus :size="14" /></button>
-          </div>
-
-          <template v-for="(row, r) in rows" :key="row.step.id">
-            <div class="row">
-              <div class="side left">
-                <button v-for="(rule, j) in row.step.rules || []" :key="j" class="case" @click="select(row.step.id)">
-                  <span class="k"><Signpost :size="13" />If, after this step</span>
-                  <span class="if">{{ rule.if?.trim() || 'Describe the situation…' }}</span>
-                  <span class="then">{{ rule.then === 'switch' ? `Switch to ${rule.workflow}${rule.ask === false ? '' : ' · asks you'}` : 'Stop and tell me' }}</span>
-                </button>
-              </div>
-              <div draggable="true" @dragstart="dragging = row.index" @dragend="dragging = dropAt = null">
-                <StepCard :step="row.step" :number="row.index + 1" :kind="kindOf(draft, row.step)" :selected="selected === row.step.id"
-                  :issues="errorsOf(errors, row.step.id).length" :trigger="r === 0 ? triggerLabel : undefined" :first="r === 0" :last="r === rows.length - 1"
-                  @select="select(row.step.id)" @up="move(row, -1)" @down="move(row, 1)" @duplicate="duplicate(row.step.id)" @remove="remove(row.step.id)" @add-case="addCase(row.step.id)" />
-              </div>
-              <div class="side right">
-                <template v-if="row.fix">
-                  <div class="branch">
-                    <span class="fails">if {{ row.fix.checks.join(' or ') }} fails</span>
-                  </div>
-                  <div class="fix-col">
-                    <StepCard :step="row.fix.step" :number="row.fix.index + 1" kind="fix" :selected="selected === row.fix.step.id"
-                      :issues="errorsOf(errors, row.fix.step.id).length" first last
-                      @select="select(row.fix.step.id)" @duplicate="duplicate(row.fix.step.id)" @remove="remove(row.fix.step.id)" @add-case="addCase(row.fix.step.id)" />
-                    <div class="retry">
-                      <RefreshCw :size="14" />then re-check, at most
-                      <button aria-label="Fewer" @click="loopOf(row.fix.loopId) && ((loopOf(row.fix.loopId)!.max = Math.max(1, loopOf(row.fix.loopId)!.max - 1)), changed())"><Minus :size="12" /></button>
-                      <strong>{{ loopOf(row.fix.loopId)?.max }}</strong>
-                      <button aria-label="More" @click="loopOf(row.fix.loopId) && ((loopOf(row.fix.loopId)!.max = Math.min(5, loopOf(row.fix.loopId)!.max + 1)), changed())"><Plus :size="12" /></button>
-                    </div>
-                  </div>
-                </template>
-                <span v-else-if="row.step.verdict && loopOfCheck(draft, row.step.id)" class="retried"><RefreshCw :size="13" />fixed by {{ loopOfCheck(draft, row.step.id)!.fix }}</span>
-                <button v-else-if="row.step.verdict" class="if-fails" @click="picking = { fixOf: row.step.id }"><Wrench :size="14" />If it fails…</button>
-              </div>
-            </div>
-            <div class="link" :class="{ drop: dropAt === after(row) }" @dragover.prevent="dropAt = after(row)" @dragleave="dropAt = null" @drop="drop(after(row))">
-              <button class="plus" title="Add a step here" @click="picking = { at: after(row) }"><Plus :size="14" /></button>
-            </div>
-          </template>
-
-          <div v-if="!rows.length" class="empty-flow">
-            <h2>No steps yet</h2>
-            <p class="muted">Add the first step with <strong>+</strong>, or start from a template in the settings.</p>
-            <button class="btn primary" @click="picking = { at: 0 }"><Plus :size="16" />Add a step</button>
-          </div>
-        </div>
-
-        <div class="zoom">
-          <button aria-label="Zoom out" @click="zoom = Math.max(0.5, +(zoom - 0.1).toFixed(1))"><Minus :size="16" /></button>
-          <span>{{ Math.round(zoom * 100) }}%</span>
-          <button aria-label="Zoom in" @click="zoom = Math.min(1.5, +(zoom + 0.1).toFixed(1))"><Plus :size="16" /></button>
-          <button aria-label="Reset zoom" @click="zoom = 1"><Maximize :size="16" /></button>
-        </div>
-      </main>
+      <div v-if="missing" class="empty">
+        <h2>No workflow named {{ name }}</h2>
+        <RouterLink to="/workflows" class="btn">Back to workflows</RouterLink>
+      </div>
+      <FlowCanvas v-else ref="flowCanvas" @select="select" @pick="(t) => (picking = t)" @remove="remove" @duplicate="duplicate" @add-case="addCase" @background="closePanel" />
 
       <StepPanel v-if="panel === 'step' && selectedStep" ref="stepPanel" :key="selectedStep.id" :step="selectedStep"
         @close="closePanel" @duplicate="duplicate(selectedStep.id)" @remove="remove(selectedStep.id)" />
@@ -329,53 +247,33 @@ onBeforeRouteLeave((to) => !dirty.value || to.path === `/workflows/${fileName.va
 
 <style scoped>
 .editor { display: flex; flex-direction: column; height: 100vh; }
-.bar { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 14px; height: 60px; padding: 0 14px; background: var(--bar); color: #fff; }
-.back { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #555; border-radius: 6px; }
-.back:hover { background: #3a3a3a; }
-.title { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; border: 0; background: none; color: #fff; cursor: pointer; text-align: left; }
-.title .name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.title .sub { font-size: 12.5px; color: #cfcfcf; }
-.logo { font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: #fff; }
-.dash { color: var(--brand); }
-.right { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
-.default { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 999px; background: #3a3a3a; font-size: 13px; cursor: pointer; }
-.save { min-width: 110px; font-weight: 600; }
-.save.fix { background: #e8e8e8; border-color: #e8e8e8; color: #6b6b6b; }
+.bar { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.back { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--muted); }
+.back:hover { background: var(--hover); color: var(--text); }
+.crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }
+.crumbs a { color: var(--muted); }
+.crumbs a:hover { color: var(--text); }
+.crumbs > span { color: var(--border-strong); }
+.title { display: flex; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer; font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title svg { color: var(--muted); }
+.title:hover svg { color: var(--primary); }
+.state { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.state.saved { background: var(--ok-soft); color: var(--ok); }
+.state.unsaved { background: var(--warn-soft); color: var(--warn); }
+.state.bad { background: var(--danger-soft); color: var(--danger); }
+.state .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.default { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.save { min-width: 96px; font-weight: 600; }
+.banner { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--primary-soft); color: var(--text); font-size: 13px; }
+.banner > svg { color: var(--primary); }
+.banner .btn { margin-left: auto; }
 .body { flex: 1; display: flex; min-height: 0; }
-.rail { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 56px; padding: 10px 0; border-right: 1px solid var(--border); background: var(--surface); }
-.rail button { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
-.rail button:hover, .rail button.on { background: var(--hover); }
-.rail button.on { color: var(--primary); }
-.count { position: absolute; top: 0; right: -2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #f2c94c; color: #201515; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
-.canvas { position: relative; flex: 1; overflow: auto; background-color: var(--canvas); background-image: radial-gradient(var(--border-strong) 1px, transparent 1px); background-size: 20px 20px; }
-.flow { display: flex; flex-direction: column; align-items: center; padding: 40px 40px 120px; transform-origin: top center; min-width: max-content; }
-.start { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); font-size: 13px; box-shadow: var(--shadow); }
-.link { position: relative; display: flex; justify-content: center; width: 420px; height: 52px; }
-.link::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--border-strong); }
-.link.drop::before { border-left: 3px solid var(--primary); }
-.plus { position: relative; align-self: center; display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--primary); cursor: pointer; }
-.plus:hover, .link.drop .plus { background: var(--primary); color: #fff; }
-.row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: flex-start; gap: 0; width: 100%; }
-.side { display: flex; min-width: 600px; }
-.side.left { justify-content: flex-end; flex-direction: column; align-items: flex-end; gap: 8px; padding-right: 28px; }
-.side.right { align-items: flex-start; padding-left: 0; }
-.case { display: flex; flex-direction: column; gap: 2px; width: 260px; padding: 10px 12px; border: 1px dashed var(--warn); border-radius: 6px; background: var(--warn-soft); text-align: left; cursor: pointer; font-size: 13px; }
-.case .k { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--warn); }
-.case .then { font-weight: 600; color: var(--warn); }
-.branch { display: flex; align-items: center; width: 150px; height: 74px; }
-.fails { position: relative; width: 100%; padding-bottom: 6px; border-bottom: 2px solid var(--danger); color: var(--danger); font-size: 12px; font-weight: 600; text-align: center; }
-.fix-col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.retry { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px dashed var(--primary); border-radius: 999px; background: var(--surface); color: var(--primary); font-size: 12.5px; }
-.retry button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 4px; background: var(--primary-soft); color: var(--primary); cursor: pointer; }
-.if-fails, .retried { display: flex; align-items: center; gap: 6px; margin: 26px 0 0 18px; font-size: 13px; }
-.if-fails { height: 30px; padding: 0 12px; border: 1px dashed var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--muted); cursor: pointer; }
-.if-fails:hover { border-color: var(--danger); color: var(--danger); }
-.retried { color: var(--primary); }
-.zoom { position: fixed; left: 72px; bottom: 16px; display: flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); box-shadow: var(--shadow); }
-.zoom button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; background: none; cursor: pointer; }
-.zoom button:hover { background: var(--hover); }
-.zoom span { min-width: 48px; text-align: center; font-size: 13px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); line-height: 32px; }
-.empty, .empty-flow { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 60px; text-align: center; }
-.empty-flow p { margin: 0; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 68px; padding: 10px 0; border-right: 1px solid var(--border); background: var(--surface); }
+.rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 58px; padding: 7px 0 6px; border: 0; border-radius: 8px; background: none; cursor: pointer; color: var(--muted); }
+.rail button span { font-size: 11px; font-weight: 500; }
+.rail button:hover { background: var(--hover); color: var(--text); }
+.rail button.on { background: var(--primary-soft); color: var(--primary); }
+.count { position: absolute; top: 2px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--warn); color: #fff; font-size: 10.5px; display: grid; place-items: center; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 60px; text-align: center; }
 .json { margin: 0; font-size: 12.5px; white-space: pre-wrap; }
 </style>

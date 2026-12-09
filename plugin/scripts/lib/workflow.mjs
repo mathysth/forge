@@ -22,6 +22,21 @@ export const RULE_THEN = ['switch', 'stop'];
 // Claude Code's model aliases; a full model id (claude-…) is accepted too. Unset means the session's.
 export const MODEL_ALIASES = ['haiku', 'sonnet', 'opus', 'fable'];
 export const EFFORT_VALUES = ['low', 'medium', 'high', 'xhigh', 'max'];
+// What the editor offers, by provider. forge runs fresh-context steps through Claude Code's Agent
+// tool, whose model takes a family alias that always means the family's latest model: the versions
+// below are shown to the user, the alias is what is saved. Codex has no runner yet.
+export const MODEL_PROVIDERS = [
+  {
+    id: 'claude', name: 'Claude', by: 'Anthropic', available: true,
+    models: [
+      { value: 'fable', name: 'Fable', version: '5.2', id: 'claude-fable-5-2', text: 'The most capable model, for the hardest plans and reviews' },
+      { value: 'opus', name: 'Opus', version: '5.5', id: 'claude-opus-5-5', text: 'Thinks deepest: planning, fixing, judging' },
+      { value: 'sonnet', name: 'Sonnet', version: '5.5', id: 'claude-sonnet-5-5', text: 'Balanced, good for most work' },
+      { value: 'haiku', name: 'Haiku', version: '5.5', id: 'claude-haiku-5-5', text: 'Fastest and cheapest: fetching a ticket, simple steps' },
+    ],
+  },
+  { id: 'codex', name: 'Codex', by: 'OpenAI', available: false, note: 'forge runs every step inside Claude Code for now', models: [] },
+];
 const MODEL_ID = /^claude-[a-z0-9.-]+$/;
 const STEP_ID = /^[a-z][a-z0-9-]*$/;
 

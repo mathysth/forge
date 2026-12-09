@@ -46,7 +46,7 @@ export interface Workflow {
   notes?: string;
   steps: Step[];
   loops?: Loop[];
-  layout?: Record<string, unknown>;
+  layout?: Record<string, { x: number; y: number; z?: number }>;
 }
 
 export interface NamedWorkflow {
@@ -68,12 +68,16 @@ export interface Preset {
   workflow: Workflow;
 }
 
+export interface ModelChoice { value: string; name: string; version: string; id: string; text: string }
+export interface ModelProvider { id: string; name: string; by: string; available: boolean; note?: string; models: ModelChoice[] }
+
 export interface AppState {
   root: string;
   default: string | null;
   workflows: NamedWorkflow[];
   skills: Skill[];
   presets: Preset[];
+  models?: ModelProvider[];
   folders: string[];
   enums: {
     context: ContextValue[];
@@ -111,8 +115,25 @@ export interface RunSummary {
   status: RunStatus;
   awaiting: { type: string } | null;
   worktree: string | null;
+  archived?: boolean;
   steps: RunStep[];
 }
+
+export interface LearnedRule { file: string; title: string; source: string | null; enforced_by: string | null; evidence: string[]; updated: string; text: string }
+export interface LearningRun {
+  dir: string;
+  ticket: string;
+  workflow: string;
+  created_at: string;
+  updated: string;
+  read_at: string | null;
+  lessons: string | null;
+  failing: { step: string; skill: string; verdict: string }[];
+  questions: number;
+  decisions: boolean;
+}
+export interface NewRule { id: string; title: string; body: string; evidence: string[] }
+export interface Learning { enabled: boolean; rules_dir: string; runs_dir: string; rules: LearnedRule[]; runs: LearningRun[] }
 
 export interface ContractRequirement {
   id: string;
@@ -152,4 +173,20 @@ export interface ProjectConfig {
   git: { blocked: string[] };
   learn: { auto: boolean };
   [key: string]: unknown;
+}
+
+export interface HostInfo {
+  env: string[];
+  cli: string[];
+  mcp: { name: string; scope: 'user' | 'local' | 'project' }[];
+  agents: { name: string; description: string; origin: string; path: string }[];
+}
+
+export interface Principle {
+  name: string;
+  origin: 'forge' | 'project';
+  overrides: boolean;
+  title: string;
+  summary: string;
+  text: string;
 }

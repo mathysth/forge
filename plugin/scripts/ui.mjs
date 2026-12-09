@@ -11,6 +11,13 @@
 // API:
 //   GET  /api/state              workflows, default, skills, templates, nearby forge projects
 //   GET  /api/skill?name=…       the text of a skill, to read it before adding it
+//   GET  /api/agent?name=…       the text of a subagent, to read what a fresh-context step runs as
+//   POST /api/run-archive        { dir, archived }: hide a run from the list, or bring it back
+//   POST /api/run-delete         { dir }: delete a run folder (its worktree is left alone)
+//   GET  /api/learning           the rules forge learned and what each run left to learn from
+//   POST /api/rule               { rule }: write a rule in the rules folder
+//   POST /api/rule-edit          { file, text }: replace a rule's markdown
+//   POST /api/rule-delete        { file }
 //   GET  /api/dirs?path=…        folders, for the "Browse…" picker of a workflow's path
 //   POST /api/validate           { workflow, name } → { errors }
 //   POST /api/save               { name, previous?, workflow }: create, update or rename
@@ -19,15 +26,22 @@
 //   POST /api/default            { name }: the workflow /forge:run uses when several fit
 //   GET  /api/config             the project's settings, forge's defaults filled in
 //   POST /api/config             { config }: validate, then write what differs from the defaults
+//   GET  /api/host               credential env var names, tracker CLIs and MCP servers on this machine
+//   GET  /api/principles         the design principles the project can turn on
+//   POST /api/principle          { name, text, create }: write .forge/principles/<name>.md
+//   POST /api/principle-delete   { name }: delete the project's file (a shipped one comes back)
 //   GET  /api/runs               every run of the project, newest first, with its steps' status
 //   GET  /api/run?dir=…          one run: its state and the files it wrote
 //   GET  /api/run-file?dir=…&file=…   one text file of a run (report, plan, progress, final report)
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, normalize, relative } from 'node:path';
 import { PLUGIN_ROOT, RUNTIME_KINDS, TRACKER_VIA, configErrors, defaultConfig, findProjectRoot, loadConfig, withoutDefaults } from './lib/config.mjs';
-import { listSkills } from './lib/skills.mjs';
-import { CONTEXT_VALUES, EFFORT_VALUES, INPUT_VALUES, MODEL_ALIASES, PLACEHOLDERS, STOP_VALUES, WHEN_VALUES, WORKFLOW_NAME, deleteWorkflow, listPresets, listWorkflows, resolveFolder, ruleTargetErrors, saveWorkflow, validateWorkflow } from './lib/workflow.mjs';
+import { listAgents, listSkills } from './lib/skills.mjs';
+import { deleteRule, editRule, history, writeRule } from './lib/learn.mjs';
+import { CONTEXT_VALUES, EFFORT_VALUES, INPUT_VALUES, MODEL_ALIASES, MODEL_PROVIDERS, PLACEHOLDERS, STOP_VALUES, WHEN_VALUES, WORKFLOW_NAME, deleteWorkflow, listPresets, listWorkflows, resolveFolder, ruleTargetErrors, saveWorkflow, validateWorkflow } from './lib/workflow.mjs';
 
 const portArg = process.argv.indexOf('--port');
 const port = portArg > -1 ? Number(process.argv[portArg + 1]) : 4747;
@@ -52,6 +66,7 @@ const routes = {
     skills: listSkills(root),
     presets: listPresets(),
     folders: nearbyForgeProjects(),
+    models: MODEL_PROVIDERS,
     enums: { context: CONTEXT_VALUES, stop: STOP_VALUES, when: WHEN_VALUES, placeholders: PLACEHOLDERS, input: INPUT_VALUES, model: MODEL_ALIASES, effort: EFFORT_VALUES },
   }),
 
@@ -60,6 +75,13 @@ const routes = {
     const skill = listSkills(root).find((s) => s.name === name);
     if (!skill?.path) return reply(404, { error: `skill "${name}" not found on this machine` });
     return ok({ name, path: skill.path, content: readFileSync(skill.path, 'utf8') });
+  },
+
+  'GET /api/agent': (query) => {
+    const name = query.get('name');
+    const agent = listAgents(root).find((a) => a.name === name);
+    if (!agent) return reply(404, { error: `agent "${name}" not found on this machine` });
+    return ok({ name, path: agent.path, content: readFileSync(agent.path, 'utf8') });
   },
 
   'GET /api/dirs': (query) => {
@@ -114,13 +136,33 @@ const routes = {
     return ok({ ok: true, warnings: ruleTargetErrors(copy, name, target) });
   },
 
-  'GET /api/config': () => ok({ config: loadConfig(root), options: { via: TRACKER_VIA, runtime: RUNTIME_KINDS } }),
+  'GET /api/config': () => ok({ config: loadConfig(root), options: { via: TRACKER_VIA, runtime: RUNTIME_KINDS }, defaults: defaultConfig() }),
 
   'POST /api/config': ({ config }) => {
     const errors = configErrors(config);
     if (errors.length) return reply(400, { errors });
     writeFileSync(configPath, JSON.stringify(withoutDefaults(config, defaultConfig(), readConfig()), null, 2) + '\n');
     return ok({ ok: true, config: loadConfig(root) });
+  },
+
+  'GET /api/host': () => ok(hostInfo()),
+
+  'GET /api/principles': () => ok({ principles: listPrinciples() }),
+
+  'POST /api/principle': ({ name, text, create }) => {
+    if (!PRINCIPLE_NAME.test(name || '')) return reply(400, { error: 'the name must be lowercase words joined by dashes' });
+    if (!/^title:\s*\S/m.test(text || '')) return reply(400, { error: 'a principle needs a title' });
+    if (create && listPrinciples().some((p) => p.name === name)) return reply(400, { error: `a principle named "${name}" already exists` });
+    mkdirSync(projectPrinciples(), { recursive: true });
+    writeFileSync(join(projectPrinciples(), `${name}.md`), text.endsWith('\n') ? text : `${text}\n`);
+    return ok({ principles: listPrinciples() });
+  },
+
+  'POST /api/principle-delete': ({ name }) => {
+    const file = PRINCIPLE_NAME.test(name || '') && join(projectPrinciples(), `${name}.md`);
+    if (!file || !existsSync(file)) return reply(404, { error: 'no such principle in this project' });
+    rmSync(file);
+    return ok({ principles: listPrinciples() });
   },
 
   'GET /api/runs': () => ok({ runs: listRuns() }),
@@ -136,6 +178,51 @@ const routes = {
     const file = dir && join(dir, normalize(query.get('file') || ''));
     if (!file || !file.startsWith(dir + '/') || !/\.(md|json|txt|log)$/.test(file) || !existsSync(file)) return reply(404, { error: 'no such file' });
     return ok({ content: readFileSync(file, 'utf8') });
+  },
+
+  'POST /api/run-archive': ({ dir: rel, archived }) => {
+    const dir = runDir(rel);
+    if (!dir) return reply(404, { error: 'no such run' });
+    if (archived) writeFileSync(join(dir, ARCHIVED), `${new Date().toISOString()}\n`);
+    else rmSync(join(dir, ARCHIVED), { force: true });
+    return ok({ run: summarize(dir) });
+  },
+
+  'POST /api/run-delete': ({ dir: rel }) => {
+    const dir = runDir(rel);
+    if (!dir) return reply(404, { error: 'no such run' });
+    rmSync(dir, { recursive: true, force: true });
+    const ticket = dirname(dir);
+    if (ticket !== runsRoot() && !readdirSync(ticket).length) rmSync(ticket, { recursive: true, force: true });
+    return ok({ ok: true });
+  },
+
+  'GET /api/learning': () => ok(history(root)),
+
+  'POST /api/rule': ({ rule }) => {
+    try {
+      return ok({ file: writeRule(root, rule || {}), ...history(root) });
+    } catch (err) {
+      return reply(400, { error: err.message });
+    }
+  },
+
+  'POST /api/rule-edit': ({ file, text }) => {
+    try {
+      editRule(root, file, text);
+      return ok(history(root));
+    } catch (err) {
+      return reply(400, { error: err.message });
+    }
+  },
+
+  'POST /api/rule-delete': ({ file }) => {
+    try {
+      deleteRule(root, file);
+      return ok(history(root));
+    } catch (err) {
+      return reply(400, { error: err.message });
+    }
   },
 
   'POST /api/default': ({ name }) => {
@@ -192,6 +279,8 @@ function nearbyForgeProjects() {
 // Runs: read only, from .forge/runs/<ticket>/<workflow>/state.json, written by run.mjs
 // ---------------------------------------------------------------------------------------------
 
+// A run the user archived keeps its files (forge still learns from it) but leaves the list.
+const ARCHIVED = '.archived';
 const runsRoot = () => join(root, loadConfig(root).paths?.runs || '.forge/runs');
 const readJsonIn = (dir, name) => {
   try {
@@ -207,6 +296,64 @@ function runDir(rel) {
   const base = runsRoot();
   const dir = join(base, normalize(rel));
   return dir.startsWith(base + '/') && existsSync(join(dir, 'state.json')) ? dir : null;
+}
+
+// What the user's machine offers to reach trackers: names of the env vars that look like credentials
+// (never their values), the tracker CLIs, and the MCP servers configured in Claude Code. In Docker,
+// forge ui measures the first two on the host and passes them in FORGE_HOST_ENV and FORGE_HOST_CLI.
+function hostInfo() {
+  const env = process.env.FORGE_HOST_ENV !== undefined
+    ? process.env.FORGE_HOST_ENV.split(',').filter(Boolean)
+    : Object.keys(process.env).filter((k) => /TOKEN|KEY|EMAIL/.test(k));
+  const cli = process.env.FORGE_HOST_CLI !== undefined
+    ? process.env.FORGE_HOST_CLI.split(',').filter(Boolean)
+    : ['glab', 'gh'].filter((bin) => {
+        try {
+          execFileSync('sh', ['-c', `command -v ${bin}`], { stdio: 'ignore' });
+          return true;
+        } catch {
+          return false;
+        }
+      });
+  return { env, cli, mcp: mcpServers(), agents: listAgents(root) };
+}
+
+function mcpServers() {
+  const servers = [];
+  const add = (obj, scope) => Object.keys(obj?.mcpServers || {}).forEach((name) => servers.push({ name, scope }));
+  const user = readJsonFile(join(homedir(), '.claude.json'));
+  add(user, 'user');
+  add(user?.projects?.[root], 'local');
+  add(readJsonFile(join(root, '.mcp.json')), 'project');
+  return servers;
+}
+
+function readJsonFile(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+const firstSentence = (text) => text.split(/\n\s*\n/)[0].replace(/[*`_]/g, '').replace(/\s+/g, ' ').match(/^.*?[.!?](?=\s|$)/)?.[0] || text.slice(0, 160);
+
+// Shipped principles and the project's own (.forge/principles/, which win on the same name).
+const PRINCIPLE_NAME = /^[a-z][a-z0-9-]{1,60}$/;
+const projectPrinciples = () => join(root, '.forge', 'principles');
+
+function listPrinciples() {
+  const found = new Map();
+  for (const [dir, origin] of [[join(PLUGIN_ROOT, 'principles'), 'forge'], [projectPrinciples(), 'project']]) {
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
+      const name = file.slice(0, -3);
+      const text = readFileSync(join(dir, file), 'utf8');
+      const body = text.replace(/^---[\s\S]*?---/, '').replace(/^#.*$/m, '').trim();
+      found.set(name, { name, origin, overrides: origin === 'project' && found.has(name), title: text.match(/^title:\s*(.+)$/m)?.[1] || name, summary: firstSentence(text.match(/^summary:\s*(.+)$/m)?.[1] || body), text });
+    }
+  }
+  return [...found.values()];
 }
 
 function listRuns() {
@@ -240,6 +387,7 @@ function summarize(dir) {
     status: state.switched_to ? 'switched' : state.awaiting ? 'waiting' : finished ? (failed ? 'finished-with-issues' : 'finished') : 'in-progress',
     awaiting: state.awaiting || null,
     worktree: state.worktree?.path || null,
+    archived: existsSync(join(dir, ARCHIVED)),
     steps,
   };
 }

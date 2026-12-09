@@ -1,5 +1,6 @@
 // Editing a workflow: the same rules as the previous editor (ui/index.html), on a reactive draft.
 // The server stays the judge: every change is validated through /api/validate.
+import { isPlace } from './layout';
 import type { InputValue, Loop, Skill, Step, StepRule, Workflow } from './types';
 
 export interface Draft {
@@ -11,7 +12,7 @@ export interface Draft {
   notes: string;
   steps: Step[];
   loops: Loop[];
-  layout?: Record<string, unknown>;
+  layout?: Record<string, { x: number; y: number; z?: number }>;
 }
 
 export function toDraft(source: Partial<Workflow>): Draft {
@@ -55,7 +56,11 @@ export function clean(d: Draft): Workflow {
     return step;
   });
   if (d.loops.length) out.loops = d.loops.map((l) => ({ id: l.id, checks: l.checks, fix: l.fix, max: Number(l.max) }));
-  if (d.layout && Object.keys(d.layout).length) out.layout = d.layout;
+  const layout = Object.fromEntries(d.steps.filter((s) => isPlace(d.layout?.[s.id])).map((s) => {
+    const p = d.layout![s.id];
+    return [s.id, { x: Math.round(p.x), y: Math.round(p.y), ...(p.z && p.z !== 1 ? { z: p.z } : {}) }];
+  }));
+  if (Object.keys(layout).length) out.layout = layout;
   return out;
 }
 
@@ -167,11 +172,14 @@ export function removeStep(d: Draft, i: number) {
   d.steps.splice(i, 1);
   d.loops.forEach((l) => (l.checks = l.checks.filter((c) => c !== id)));
   d.loops = d.loops.filter((l) => l.fix !== id && l.checks.length);
+  if (d.layout) delete d.layout[id];
 }
 
 export function duplicateStep(d: Draft, i: number): Step {
   const copy: Step = { ...JSON.parse(JSON.stringify(d.steps[i])), id: uniqueId(d, d.steps[i].id) };
   d.steps.splice(i + 1, 0, copy);
+  const from = d.layout?.[d.steps[i].id];
+  if (from) d.layout![copy.id] = { ...from, x: from.x + 40, y: from.y + 40 };
   normalize(d);
   return copy;
 }
@@ -179,6 +187,10 @@ export function duplicateStep(d: Draft, i: number): Step {
 export function renameStep(d: Draft, step: Step, newId: string) {
   const old = step.id;
   step.id = newId;
+  if (d.layout?.[old]) {
+    d.layout[newId] = d.layout[old];
+    delete d.layout[old];
+  }
   d.loops.forEach((l) => {
     l.checks = l.checks.map((c) => (c === old ? newId : c));
     if (l.fix === old) l.fix = newId;

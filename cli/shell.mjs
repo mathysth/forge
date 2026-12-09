@@ -57,6 +57,7 @@ export function isPluginInstalled() {
 export function startEditor(root, port = 4747, { docker = true } = {}) {
   const url = `http://localhost:${port}`;
   let server;
+  let container = null;
   if (docker) {
     if (!has('docker')) {
       console.log(c.red('Docker is not installed. Install it, or run forge ui --no-docker.'));
@@ -68,16 +69,39 @@ export function startEditor(root, port = 4747, { docker = true } = {}) {
       return Promise.resolve();
     }
     const { uid, gid } = userInfo();
-    server = spawn('docker', ['compose', '-f', join(FORGE_HOME, 'app', 'compose.yaml'), '-p', `forge-ui-${port}`, 'run', '--rm', '--build', '--service-ports', 'ui'], {
+    // Without a terminal, docker compose run can exit and leave its container holding the port:
+    // name it, remove a leftover one before starting and remove it again when forge ui stops.
+    container = `forge-ui-${port}`;
+    removeContainer(container);
+    server = spawn('docker', ['compose', '-f', join(FORGE_HOME, 'app', 'compose.yaml'), '-p', `forge-ui-${port}`, 'run', '--rm', '--build', '--service-ports', '--name', container, 'ui'], {
       stdio: 'inherit',
-      env: { ...process.env, FORGE_PROJECT: root, FORGE_PORT: String(port), FORGE_UID: String(uid), FORGE_GID: String(gid) },
+      env: {
+        ...process.env, FORGE_PROJECT: root, FORGE_PORT: String(port), FORGE_UID: String(uid), FORGE_GID: String(gid),
+        // Names only: the app shows which credentials and tracker CLIs this machine has, never their values.
+        FORGE_HOST_ENV: Object.keys(process.env).filter((k) => /TOKEN|KEY|EMAIL/.test(k)).join(','),
+        FORGE_HOST_CLI: ['glab', 'gh'].filter(has).join(','),
+      },
     });
   } else {
     server = spawn(process.execPath, [join(SCRIPTS, 'ui.mjs'), '--port', String(port)], { cwd: root, stdio: 'inherit' });
   }
   console.log(`\n${c.bold('forge')} → ${url}  ${c.dim('(Ctrl+C to stop)')}`);
   whenUp(url).then((up) => up && (openBrowser(url) || console.log(`Open ${url} in your browser.`)));
-  return new Promise((done) => server.on('exit', done));
+  const forward = (signal) => server.kill(signal);
+  process.on('SIGINT', forward);
+  process.on('SIGTERM', forward);
+  return new Promise((done) => server.on('exit', (code) => {
+    process.off('SIGINT', forward);
+    process.off('SIGTERM', forward);
+    if (container) removeContainer(container);
+    done(code);
+  }));
+}
+
+function removeContainer(name) {
+  try {
+    execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
+  } catch { /* no such container */ }
 }
 
 // The first Docker build takes a while: wait for the server to answer before opening the page.

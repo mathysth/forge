@@ -42,7 +42,25 @@ export function createEditor(state: Ref<AppState | null>) {
   const placeholderList = computed(() => placeholders(draft.value.input, fileName.value, state.value?.root ?? ''));
   const skills = computed(() => state.value?.skills ?? []);
 
-  return { draft, fileName, current, errors, dirty, selected, changed, validate, open, otherWorkflows, folderOf, placeholderList, skills, state };
+  // The forge template this workflow was made from, when it has changed since.
+  const templateUpdate = computed(() => {
+    const preset = state.value?.presets.find((p) => p.name === draft.value.name);
+    if (!preset) return null;
+    const fresh = clean(toDraft(preset.workflow));
+    const mine = clean(draft.value);
+    return JSON.stringify([fresh.steps, fresh.loops]) === JSON.stringify([mine.steps, mine.loops]) ? null : preset;
+  });
+  function applyTemplate(id: string) {
+    const preset = state.value?.presets.find((p) => p.id === id);
+    if (!preset) return;
+    const fresh = toDraft(preset.workflow);
+    draft.value.steps = fresh.steps;
+    draft.value.loops = fresh.loops;
+    selected.value = null;
+    changed();
+  }
+
+  return { draft, fileName, current, errors, dirty, selected, changed, validate, open, otherWorkflows, folderOf, placeholderList, skills, state, templateUpdate, applyTemplate };
 }
 
 export type Editor = ReturnType<typeof createEditor>;

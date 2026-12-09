@@ -25,7 +25,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
 </template>
 
 <style scoped>
-.backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgb(32 21 21 / 40%); padding: 24px; }
+.backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(32 21 21 / 40%); padding: 24px; }
 .modal { width: min(480px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; background: var(--surface); border-radius: 10px; box-shadow: var(--shadow-lg); }
 .modal.wide { width: min(960px, 100%); }
 header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); }
