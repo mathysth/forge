@@ -30,7 +30,7 @@ Inspired by Anthropic's posts on long-running agent harnesses (initializer and p
 - Optional, depending on your setup:
   - `glab` (GitLab) or `gh` (GitHub), logged in, or an MCP server for your tracker;
   - `LINEAR_API_KEY`, or `JIRA_EMAIL` + `JIRA_API_TOKEN`, or an MCP server;
-  - Graphify (`uv tool install graphifyy`) for a code map agents can query;
+  - Graphify (`uv tool install graphifyy`) for a code map agents query instead of reading folders: recommended, it saves tokens on every step that reads code;
   - Claude in Chrome (or Playwright), for steps that test the running app in a browser.
 
 `forge doctor` tells you which of these it found.
@@ -349,7 +349,7 @@ Hooks shipped with the plugin, **active only in projects that have `.forge/confi
 - **Rules**: `.forge/rules/`, one rule per file with what enforces it. `/forge:correct` creates them from mistakes, preferring a lint rule, a type or a test over prose.
 - **Feature map**: `.forge/features/` describes how to reach and observe each feature in the running app; `forge:runtime` uses it. `/forge:features refresh` updates it.
 - **Calibration**: `.forge/calibration/` holds examples of what this project counts as a real defect; the evaluators read them before judging.
-- **Code map**: Graphify writes `graphify-out/` (ignored by git) so agents can query the code structure instead of reading everything.
+- **Code map**: Graphify writes `graphify-out/` (ignored by git) so agents query the code structure instead of reading folders, which saves tokens. Every step that reads code (plan, implement, verify, fix, design, features) starts with `scripts/map.mjs refresh`: in a ticket's worktree it copies the main checkout's map, then updates it to the code on disk (local, no LLM, skipped when nothing changed). Steps then ask `graphify query`, `explain`, `affected` (what depends on a symbol) and `path` before opening files. Without Graphify, they fall back to grep and an Explore subagent.
 
 ---
 
@@ -436,6 +436,8 @@ The skills call these; you rarely need them, but they help when debugging. Run t
 **`tests.mjs`**: `weakened <base>`, test files the change deleted, or that lost tests or assertions or gained skips.
 
 **`principles.mjs`**: `list` (active principles and their files), `show` (their full text).
+
+**`map.mjs`**: `refresh`, bring the Graphify code map of the current repository up to date (copied from the main checkout into a worktree first) and print how to query it.
 
 **`ui.mjs`**: `node ui.mjs [--port 4747]`, the web editor server that `forge ui` runs.
 

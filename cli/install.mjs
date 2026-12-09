@@ -323,9 +323,9 @@ async function installPlugin(installed) {
   else spinner.error(`Plugin install failed: ${result.output.trim().split('\n').slice(-3).join(' ')}`);
 }
 
-// Graphify maps the code into graphify-out/, which the plan step reads to find its way around.
+// Graphify maps the code into graphify-out/, which every step that reads code queries first.
 async function buildCodeMap(root) {
-  if (!has('graphify')) return p.log.info(`Optional code map: ${c.dim('uv tool install graphifyy')}, then rerun forge install`);
+  if (!has('graphify')) return p.log.warn(`No code map: agents will read folders instead, which costs more tokens. Install Graphify with ${c.dim('uv tool install graphifyy')}, then rerun forge install`);
   if (existsSync(join(root, 'graphify-out', 'graph.json'))) return p.log.success('Code map already built (graphify-out/)');
   if (!YES && !(await confirm({ message: 'Build the code map with Graphify now? (local, nothing leaves your machine)', initialValue: true }))) return;
   const spinner = p.spinner();

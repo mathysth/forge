@@ -7,7 +7,7 @@ argument-hint: "<run_dir>"
 # forge:plan — agree on "done" before writing code
 
 Inputs: `<run_dir>/ticket.md` (and `ticket.json`, `linked/`), `<run_dir>/decisions.md` if it exists,
-`graphify-out/GRAPH_REPORT.md`, `.forge/rules/`, `.forge/features/`.
+the code map (`node $FORGE/scripts/map.mjs refresh`), `.forge/rules/`, `.forge/features/`.
 Outputs: `contract.json`, `plan.md`, and `questions.md` only when something is genuinely ambiguous.
 `FORGE` = `${CLAUDE_PLUGIN_ROOT}` (the forge plugin root).
 
@@ -15,11 +15,10 @@ Outputs: `contract.json`, `plan.md`, and `questions.md` only when something is g
 
 Locate the code the ticket touches: entry points, components, endpoints, tests, neighbouring screens.
 
-- If `graphify-out/` exists: refresh it with `map.graphify.update` from the config (default
-  `graphify update .`), read `GRAPH_REPORT.md`, then ask the graph before grepping:
-  `graphify query "<concept from the ticket>"`, `graphify explain "<symbol>"`,
-  `graphify path "<A>" "<B>"`. Exit code 3 means an ambiguous name (pick a candidate), 4 means no match.
-- Without a graph, or to confirm what the graph says, read the code; use a subagent (Explore) for wide
+- Run `node $FORGE/scripts/map.mjs refresh` first. When it reports a code map, ask the map for each
+  concept of the ticket as it explains, then `graphify affected` on what you plan to change to list the
+  callers and tests the plan must cover. Open only the files it points to.
+- Without a map, or to confirm what the map says, read the code; use a subagent (Explore) for wide
   searches and keep only its conclusions.
 
 The graph points you to the code; it is not evidence. Every claim you rely on gets a `file:line` you

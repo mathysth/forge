@@ -40,7 +40,7 @@ adjusted per project.
 2. Build the graph with `map.graphify.extract` (default `graphify extract . --code-only`). Code-only
    parses with tree-sitter locally: nothing leaves the machine. Only drop `--code-only` if the user
    explicitly wants docs and images in the graph and accepts that their content is sent to an LLM API.
-3. Check that `graphify-out/GRAPH_REPORT.md` and `graphify-out/graph.json` exist, and try one
+3. Check that `graphify-out/graph.json` exists, and try one
    `graphify query "<main domain concept>"` to prove queries work. Report the result.
 4. Add `graphify-out/` to the ignore file chosen in step 5.
 5. Do not run `graphify install` or `graphify claude install`: they register skills and hooks in the

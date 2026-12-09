@@ -9,6 +9,11 @@ argument-hint: "<run_dir>"
 Inputs: `<run_dir>/contract.json`, `plan.md`, `decisions.md`, `.forge/rules/`, `.forge/config.json`.
 Output: code changes in the working tree and `<run_dir>/progress.md`.
 
+Code map: run `node ${CLAUDE_PLUGIN_ROOT}/scripts/map.mjs refresh` first. When it reports a map, find
+the code each plan step names through it rather than by reading folders, and before changing the
+signature or behavior of an existing symbol run `graphify affected "<Symbol>"`: every caller it lists
+is updated in the same step or noted in `progress.md`.
+
 1. Branch: the base is the run's `base` (`<run_dir>/state.json`; it can differ per ticket, e.g. a
    release branch), else `branch.base`. If the current branch is that base, or HEAD is detached
    (a forge worktree starts detached at the base), create a branch from it:

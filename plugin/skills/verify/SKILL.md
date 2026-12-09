@@ -14,6 +14,11 @@ Inputs: `<run_dir>/ticket.md`, `contract.json`, `decisions.md`, `.forge/rules/`,
 `.forge/config.json`, and the diff: `git diff <base>...HEAD` (`<base>` is the run's base branch: `base` in `<run_dir>/state.json`, else `branch.base` in the config) plus `git diff` and untracked files.
 Do not read `progress.md` or `plan.md` before forming your own view: they are the implementer's claims.
 
+Code map: run `node $FORGE/scripts/map.mjs refresh` first. When it reports a map, run
+`graphify affected "<Symbol>"` on each existing symbol the diff changes: a caller or test it lists that
+the diff leaves out and that the change breaks is a `fail` finding. Use the map, not a folder walk, to
+find the code a requirement needs beyond the diff.
+
 No `contract.json` (the user's workflow has no planning step): derive the requirements from
 `ticket.md` yourself, list them in the report as R1…Rn with their source, and skip `contract.mjs set`.
 

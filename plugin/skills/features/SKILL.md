@@ -11,6 +11,8 @@ Template: `$FORGE/templates/feature.md`. One file per feature, `.forge/features/
 under ~60 lines.
 
 1. Find features from routes, menus and navigation components (web), commands (CLI) or endpoints (API).
+   Run `node $FORGE/scripts/map.mjs refresh` first; when it reports a code map, start from
+   `graphify query "routes"` (or "commands", "endpoints") and `graphify explain` on each entry point.
    Without an argument, start with the ones most recent runs touched (`git log` and `.forge/runs/`).
 2. For each, from the code: route or command, how a user gets there, main actions, the requests each
    action sends (`METHOD /path`), stable selectors (prefer roles, labels, `data-*`), required data or

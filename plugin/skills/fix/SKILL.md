@@ -9,6 +9,10 @@ argument-hint: "<run_dir> [<failed report>...]"
 Inputs: the failed check reports passed after `<run_dir>` (also listed by `run.mjs next` in `failed_checks`), `contract.json` if present,
 `plan.md`, `.forge/rules/`. Output: code changes and a section in `<run_dir>/progress.md`.
 
+Code map: run `node ${CLAUDE_PLUGIN_ROOT}/scripts/map.mjs refresh` first. When it reports a map, reach
+the code of each finding through `graphify explain "<Symbol>"`, and run `graphify affected` on what you
+change so the fix does not break a caller.
+
 1. List every `fail` finding from the reports, with its evidence. Ignore `warn` unless it is trivially
    inside the contract.
 2. For each finding decide, in writing in `progress.md`:

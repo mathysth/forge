@@ -14,7 +14,9 @@ write `verdict: pass` with the line "no principles configured" and stop.
    modified there can fail. List them (class, component, service, module, function) with `file:line`.
 2. For each unit and each principle, apply the principle's own "Check" question. Read enough of the
    surrounding code to judge (callers, interfaces, existing patterns); the project's established
-   pattern is the baseline.
+   pattern is the baseline. Run `node $FORGE/scripts/map.mjs refresh` first; when it reports a code
+   map, get callers and dependents from `graphify explain` and `graphify affected` instead of reading
+   whole folders, and run `graphify cycles` to catch an import cycle the change introduces.
 3. Weigh against minimal change: an abstraction introduced with a single implementation and no stated
    need is a finding too (over-engineering), not a pass.
    Formatting, naming taste and style a formatter or linter owns are not findings.

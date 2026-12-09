@@ -52,6 +52,7 @@ Every run leaves traces: checks that failed, questions you answered, lessons a s
 | **Git your way** | You pick at install which git commands agents may never run (force push, `reset --hard`, `rebase`… are suggested). Commit and push happen only if your workflow has a ship step. Your linters run after every edit. |
 | **Works with your tracker** | GitLab, GitHub, Linear, Jira, or plain markdown files. |
 | **Learns, and shows you what** | Recurring mistakes and answers become rules in `.forge/rules/`. The Learning page lists them; write, edit or delete them in a rich editor. |
+| **Reads less, spends less** | With [Graphify](https://github.com/safishamsi/graphify) installed, forge maps your code once, locally. Every step that reads code asks that map what to open instead of reading whole folders, so it finds the right files faster and uses fewer tokens. |
 | **Your design principles** | SOLID by default. Add your own or adapt forge's in Settings: Claude follows them and the design review checks them. |
 
 ## It gets better the more you use it
@@ -106,7 +107,7 @@ Plugin only, from inside Claude Code:
 Then `/forge:init` in your project.
 </details>
 
-You need Node 18+, git and Claude Code. Your tracker's CLI (`glab`, `gh`), API key or MCP server, as you prefer. `forge doctor` tells you what's missing.
+You need Node 18+, git and Claude Code. Your tracker's CLI (`glab`, `gh`), API key or MCP server, as you prefer. Recommended: Graphify (`uv tool install graphifyy`) for the code map. `forge doctor` tells you what's missing.
 
 ## Your first run
 
