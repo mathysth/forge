@@ -27,7 +27,7 @@ Every run leaves traces: checks that failed, questions you answered, lessons a s
 
 <p align="center">
   <img src="docs/images/editor.png" alt="The forge workflow editor" width="900">
-  <br><em>Draw the workflow: steps in the middle, what runs when a check fails on the right, a special case on the left.</em>
+  <br><em>Draw the workflow: steps in the middle, the fix that runs when a check fails on the right (and how many times it may retry), a special case on the left.</em>
 </p>
 
 <table>
