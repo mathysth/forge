@@ -42,20 +42,26 @@ ticket, and that gets stricter about the project's mistakes over time.
 
 ## Where things are
 
+The repository has three parts: `plugin/` is what Claude Code loads, `app/` is the web app, and
+`bin/` + `cli/` are the `forge` command.
+
 | Folder | What it holds | Who uses it |
 |--------|---------------|-------------|
-| `skills/` | One folder per forge skill, a `SKILL.md` each | Claude Code |
-| `agents/evaluator.md` | The read-only reviewer that runs checks in a fresh context | Claude Code |
-| `scripts/run.mjs` | The run's state machine: next step, loops, pauses, switches | `/forge:run` |
-| `scripts/ticket.mjs` + `scripts/trackers/` | Tickets from GitLab, GitHub, Linear, Jira or Markdown files, in one shape | `forge:intake` |
-| `scripts/contract.mjs` | The requirements of a run and what each check proved | plan, checks, report |
-| `scripts/workflow.mjs` | List, validate and save the project's workflows | `/forge:workflow`, install |
-| `scripts/principles.mjs` | The design principles (SOLID by default) agents apply | implement, design |
-| `scripts/ui.mjs` + `ui/index.html` | The web editor to draw workflows | `forge ui` |
-| `scripts/lib/` | Project config, workflow rules, skill discovery, CLI helpers | scripts, hooks, CLI |
-| `hooks/` | `guard.mjs` before each action, `check-edited.mjs` after each edit | Claude Code |
+| `plugin/skills/` | One folder per forge skill, a `SKILL.md` each | Claude Code |
+| `plugin/agents/evaluator.md` | The read-only reviewer that runs checks in a fresh context | Claude Code |
+| `plugin/hooks/` | `guard.mjs` before each action, `check-edited.mjs` after each edit | Claude Code |
+| `plugin/scripts/run.mjs` | The run's state machine: next step, loops, pauses, switches | `/forge:run` |
+| `plugin/scripts/ticket.mjs` + `trackers/` | Tickets from GitLab, GitHub, Linear, Jira or Markdown files, in one shape | `forge:intake` |
+| `plugin/scripts/contract.mjs` | The requirements of a run and what each check proved | plan, checks, report |
+| `plugin/scripts/workflow.mjs` | List, validate and save the project's workflows | `/forge:workflow`, install |
+| `plugin/scripts/learn.mjs` | The traces of past runs the learning pass reads, and which runs it already read | correct |
+| `plugin/scripts/tests.mjs` | Test files the change deleted or weakened | verify |
+| `plugin/scripts/principles.mjs` | The design principles (SOLID by default) agents apply | implement, design |
+| `plugin/scripts/ui.mjs` | The server of the web app: the built app and its JSON API | `forge ui` |
+| `plugin/scripts/lib/` | Project config, workflow rules, skill discovery, learning, CLI helpers | scripts, hooks, CLI |
+| `plugin/templates/` | Default config, workflow templates, ticket, rule and feature templates | install, skills |
+| `app/` | The web app (Vue + TypeScript), with the `Dockerfile` and `compose.yaml` that run it | `forge ui` |
 | `bin/forge.mjs` + `cli/` | The `forge` command: install, ui, check, doctor, add, update | the user, in a terminal |
-| `templates/` | Default config, workflow templates, ticket, rule and feature templates | install, skills |
 
 In a project, forge keeps everything in `.forge/`: `config.json`, `workflows/`, `runs/` (one folder
 per ticket and workflow), and what it learns: `rules/`, `features/`, `calibration/`.
@@ -68,10 +74,17 @@ pastes, and turns each recurring mistake into the strongest guard that works: a 
 test, a check after each edit, and only as a last resort a written rule in `.forge/rules/`. Every
 later run plans, codes and verifies against those rules.
 
+This also runs on its own. When a run ends, `run.mjs next` says whether runs changed since the
+last pass (`learn.mjs` keeps track in the runs folder); the orchestrator then starts a fresh agent
+with `/forge:correct auto`. It reads the traces of recent runs (questions and answers, failing
+reports, lessons), keeps what appears in two runs or more, writes it as a rule, and the plan step
+applies those defaults instead of asking. Stronger guards stay proposals.
+
 ## Choices worth knowing
 
-- **No build, one dependency.** Plain Node.js modules and a single-file web page; only the installer
-  uses a library (`@clack/prompts`). Nothing to compile when forge updates.
+- **No build for the plugin.** The plugin, scripts and hooks are plain Node.js modules; only the
+  installer uses a library (`@clack/prompts`). The web app in `app/` is the one part that is built
+  (Vite), and Docker builds it when `forge ui` starts, so nothing needs compiling by hand.
 - **Files over memory.** Everything a run knows is on disk in its folder, so a run survives the end of
   a session and anyone can read why it did what it did.
 - **The user's chain, the user's rules.** forge ships templates but imposes no workflow, no tracker

@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "forge",
-      "source": "./",
+      "source": "./plugin",
       "description": "Project harness for coding agents: ticket intake from any tracker, contract-first planning, fresh-context evaluators, pluggable workflow steps, mechanical guardrails and a lessons-to-rules loop."
     }
   ]

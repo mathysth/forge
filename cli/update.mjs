@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { PLUGIN_ROOT, c, readJson, run } from './shell.mjs';
+import { FORGE_HOME, c, readJson, run } from './shell.mjs';
 
 export function update() {
   const pluginUpdated = updatePlugin();
@@ -36,9 +36,9 @@ function updatePlugin() {
 }
 
 function updateCommand() {
-  if (existsSync(join(PLUGIN_ROOT, '.git'))) {
-    console.log(c.dim(`  The forge command runs from your clone ${PLUGIN_ROOT}: git pull there to update it.`));
-  } else if (PLUGIN_ROOT.includes(join('lib', 'node_modules'))) {
+  if (existsSync(join(FORGE_HOME, '.git'))) {
+    console.log(c.dim(`  The forge command runs from your clone ${FORGE_HOME}: git pull there to update it.`));
+  } else if (FORGE_HOME.includes(join('lib', 'node_modules'))) {
     console.log('Updating the forge command…');
     const result = spawnSync('npm', ['install', '-g', 'github:mathysth/forge'], { stdio: 'inherit' });
     if (result.status !== 0) console.log(c.red('✗ npm install -g github:mathysth/forge failed'));

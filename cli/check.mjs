@@ -32,8 +32,8 @@ export function doctor() {
     if (via === 'mcp') return line(true, `${label} via MCP (${config.tickets[name].mcp_server || name})`, 'connection is checked by the agent at intake');
     line(via === 'cli' ? cliReady : apiReady, `${label} via ${via}`, hint);
   };
-  trackerLine('gitlab', 'GitLab', has('glab'), false, 'glab auth login, or via "mcp" in config');
-  trackerLine('github', 'GitHub', has('gh'), false, 'gh auth login, or via "mcp" in config');
+  trackerLine('gitlab', 'GitLab', has('glab'), Boolean(process.env[config?.tickets?.gitlab?.token_env || 'GITLAB_TOKEN']), 'glab auth login, a GITLAB_TOKEN with via "api", or via "mcp" in config');
+  trackerLine('github', 'GitHub', has('gh'), Boolean(process.env[config?.tickets?.github?.token_env || 'GITHUB_TOKEN']), 'gh auth login, a GITHUB_TOKEN with via "api", or via "mcp" in config');
   trackerLine('linear', 'Linear', false, Boolean(process.env.LINEAR_API_KEY), 'LINEAR_API_KEY, or via "mcp" in config');
   trackerLine('jira', 'Jira', false, Boolean(process.env.JIRA_EMAIL && process.env.JIRA_API_TOKEN), 'JIRA_EMAIL + JIRA_API_TOKEN, or via "mcp" in config');
   line(has('graphify'), 'graphify', 'uv tool install graphifyy');

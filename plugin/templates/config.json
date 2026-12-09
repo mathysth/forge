@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "project": {
+    "name": "",
+    "stack": [],
+    "report_language": "en"
+  },
+  "tickets": {
+    "source": "file",
+    "gitlab": {
+      "via": "cli",
+      "repo": "",
+      "base_url": "",
+      "token_env": "GITLAB_TOKEN",
+      "mcp_server": ""
+    },
+    "github": {
+      "via": "cli",
+      "repo": "",
+      "token_env": "GITHUB_TOKEN",
+      "mcp_server": ""
+    },
+    "linear": {
+      "via": "api",
+      "team": "",
+      "api_key_env": "LINEAR_API_KEY",
+      "mcp_server": ""
+    },
+    "jira": {
+      "via": "api",
+      "base_url": "",
+      "email_env": "JIRA_EMAIL",
+      "token_env": "JIRA_API_TOKEN",
+      "mcp_server": ""
+    },
+    "file": {
+      "dir": ".forge/tickets"
+    }
+  },
+  "branch": {
+    "base": "main",
+    "pattern": "tracker"
+  },
+  "worktree": {
+    "enabled": false,
+    "dir": ".forge/worktrees",
+    "copy": [],
+    "setup": ""
+  },
+  "checks": {
+    "on_edit": [],
+    "verify": []
+  },
+  "principles": [
+    "solid"
+  ],
+  "runtime": {
+    "kind": "none",
+    "url": "",
+    "browser": "claude-in-chrome",
+    "start_hint": "",
+    "allowed_hosts": [
+      "localhost",
+      "127.0.0.1"
+    ]
+  },
+  "git": {
+    "blocked": [
+      "push --force",
+      "push -f",
+      "push --delete",
+      "reset --hard",
+      "rebase",
+      "commit --amend",
+      "clean -f",
+      "clean --force",
+      "clean -fd",
+      "clean -df",
+      "clean -fdx",
+      "clean -xfd",
+      "branch -D"
+    ]
+  },
+  "learn": {
+    "auto": true
+  },
+  "map": {
+    "graphify": {
+      "extract": "graphify extract . --code-only",
+      "update": "graphify update .",
+      "out": "graphify-out"
+    }
+  },
+  "paths": {
+    "runs": ".forge/runs",
+    "rules": ".forge/rules",
+    "features": ".forge/features",
+    "calibration": ".forge/calibration"
+  }
+}

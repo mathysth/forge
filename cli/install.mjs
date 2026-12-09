@@ -11,11 +11,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { detect } from './detect.mjs';
-import { PLUGIN_ROOT, SCRIPTS, c, gitRoot, has, isPluginInstalled, readJson, run, startEditor } from './shell.mjs';
+import { FORGE_HOME, PLUGIN_ROOT, SCRIPTS, c, gitRoot, has, isPluginInstalled, readJson, run, startEditor } from './shell.mjs';
 
 const TRACKERS = { gitlab: 'GitLab', github: 'GitHub', linear: 'Linear', jira: 'Jira', file: 'Markdown files' };
 const CLI = { gitlab: 'glab', github: 'gh' };
-const MARKETPLACE = existsSync(join(PLUGIN_ROOT, '.git')) ? PLUGIN_ROOT : 'mathysth/forge';
+const MARKETPLACE = existsSync(join(FORGE_HOME, '.git')) ? FORGE_HOME : 'mathysth/forge';
 
 // Git commands agents can be kept from running. Each choice expands to the patterns the guard hook
 // matches (config git.blocked). Preselected: those listed in templates/config.json.

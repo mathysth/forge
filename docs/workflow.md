@@ -2,7 +2,7 @@
 
 forge ships no default chain. Each project defines its own workflows in `.forge/workflows/<name>.json`
 (for example `dev` from a ticket, `review-feedback` from a merge request), built with `/forge:workflow`
-(conversation) or the local web editor (`node scripts/ui.mjs`). `/forge:run` refuses to start without a
+(conversation) or the web app (`forge ui`). `/forge:run` refuses to start without a
 valid workflow. Presets in `templates/workflows/` are optional starting points. A legacy
 `.forge/workflow.json` is read as the workflow `default` and moved into `workflows/` on the next save.
 
@@ -14,8 +14,8 @@ anything else → `ticket`), else `workflows.default` from `.forge/config.json` 
 asks. Each run lives in `.forge/runs/<id>/<workflow>/` (`<id>` is `mr-123` for a merge request), so the
 same ticket can go through several workflows.
 
-The orchestrator never decides the order: `scripts/run.mjs` does, from a snapshot of the workflow taken
-when the run starts. Validate any file with `node scripts/workflow.mjs check [file]`.
+The orchestrator never decides the order: `plugin/scripts/run.mjs` does, from a snapshot of the workflow taken
+when the run starts. Validate any file with `node plugin/scripts/workflow.mjs check [file]` (or `forge check`).
 
 ```json
 {
@@ -47,8 +47,10 @@ Steps run in order. Any skill can be a step: forge's, the project's, the user's,
 | `id`      | required | lowercase, digits, hyphens | Unique; used in reports and contract results. |
 | `skill`   | required | skill name | Invoked as is (`forge:verify`, `my-skill`, `plugin:skill`). |
 | `args`    | empty    | text with placeholders | `{input}` (the ticket or merge request given to the run; `{ticket_ref}` is an alias) `{failed_reports}` (in a loop's fix step: the reports of the checks that failed this round, space-separated; empty elsewhere) `{ticket_id}` (run id) `{run_dir}` `{base}` `{project_root}`. |
-| `context` | `main`   | `main` \| `fresh` | `fresh` runs in a new subagent that only sees the run folder. Use it for anything that judges work. |
+| `context` | `main`   | `main` \| `fresh` | `fresh` runs in a new subagent that only sees the run folder. Use it for anything that judges work, and for fix steps: they start from the failed reports and the run folder, not from the reasoning that produced the bug. |
 | `agent`   | auto     | subagent type | For fresh steps. Default `forge:evaluator` for verdict steps, `general-purpose` otherwise. |
+| `model`   | auto     | `haiku` \| `sonnet` \| `opus` \| `fable` \| a full model id | The model of the agent that runs the step. Unset: the session's. A step with a model runs in a fresh agent, even if `context` is `main`. |
+| `effort`  | auto     | `low` \| `medium` \| `high` \| `xhigh` \| `max` | The reasoning effort of that agent. Unset: the default. Like `model`, it makes the step run in a fresh agent. |
 | `verdict` | `false`  | boolean | The step must end with `pass` / `fail` / `blocked` and a report. Required to be a loop check. |
 | `stop`    | `never`  | `never` \| `if-questions` \| `always` | `if-questions`: pause if the step wrote `questions.md`. `always`: pause for the user's go-ahead. |
 | `when`    | `always` | `always` \| `runtime` | `runtime`: skipped when `config.runtime.kind` is `none`. |
@@ -124,7 +126,7 @@ rounds were done, run the fix step, then run the checks again. Otherwise skip th
 
 `config.principles` lists the principles agents apply and check (default `["solid"]`). Each name
 resolves to `.forge/principles/<name>.md` in the project, else to the plugin's `principles/<name>.md`.
-`node scripts/principles.mjs list|show` prints them. The orchestrator applies them in every code-writing
+`node plugin/scripts/principles.mjs list|show` prints them. The orchestrator applies them in every code-writing
 `main` step (including your own skills), `forge:plan`, `forge:implement` and `forge:fix` follow them,
 `forge:verify` checks them on the diff, and `forge:design` is a dedicated fresh-context review you can
 add to any workflow as a verdict step.
