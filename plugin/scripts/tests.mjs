@@ -6,6 +6,7 @@
 // Counting is textual: a refactor that merges two tests shows up too, and the evaluator judges it.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fail, printJson } from './lib/cli.mjs';
 
 const TEST_FILE = /(^|\/)(tests?|__tests__|spec|specs)\/|\.(test|spec)\.[cm]?[jt]sx?$|Test\.php$|_test\.(go|py|rb)$|(^|\/)test_[^/]*\.py$|_spec\.rb$/;
@@ -28,17 +29,19 @@ try {
   fail(`forge: cannot find the base "${base}" (git fetch?)`);
 }
 
+// git diff names files from the repository root, whatever the current folder.
+const top = git('rev-parse', '--show-toplevel').trim();
 const deleted = [];
 const weakened = [];
 for (const line of git('diff', '--name-status', '-M', since).split('\n').filter(Boolean)) {
   const [status, from, to = from] = line.split('\t');
-  if (!TEST_FILE.test(from)) continue;
+  if (!TEST_FILE.test(from) || status === 'A') continue;
   if (status === 'D' || (status.startsWith('R') && !TEST_FILE.test(to))) {
     deleted.push(from);
     continue;
   }
   const before = count(git('show', `${since}:${from}`));
-  const after = count(existsSync(to) ? readFileSync(to, 'utf8') : '');
+  const after = count(existsSync(join(top, to)) ? readFileSync(join(top, to), 'utf8') : '');
   if (after.tests < before.tests || after.assertions < before.assertions || after.skips > before.skips) {
     weakened.push({ file: to, ...(from !== to ? { was: from } : {}), before, after });
   }

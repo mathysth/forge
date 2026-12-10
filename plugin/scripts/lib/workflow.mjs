@@ -3,7 +3,7 @@
 // Used by run.mjs (which workflow a run follows), workflow.mjs (the command the skills call), the web
 // editor (ui.mjs) and the forge command (forge add, forge install).
 //
-// A workflow, in short (docs/workflow.md has every field):
+// A workflow, in short (plugin/docs/workflow.md has every field):
 //   { version: 2, name, input: ticket|merge-request|text, path?, notes?,
 //     steps: [{ id, skill, args, context: main|fresh, model, effort, stop, verdict, when, map, outputs, notes, rules }],
 //     loops: [{ id, checks: [step ids], fix: step id, max: 1-5 }] }
