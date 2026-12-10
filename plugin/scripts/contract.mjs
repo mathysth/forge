@@ -100,6 +100,8 @@ function cmdAmend(runDir, opts) {
   } else {
     fail('amend needs --add or --drop');
   }
+  const errors = validate(contract);
+  if (errors.length) fail(`amend would make the contract invalid:\n- ${errors.join('\n- ')}`);
   save(file, contract);
 }
 

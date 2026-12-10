@@ -139,6 +139,7 @@ const routes = {
   },
 
   'POST /api/delete': ({ name }) => {
+    if (!listWorkflows(root).some((w) => w.name === name)) return reply(404, { error: `no workflow named "${name}"` });
     deleteWorkflow(root, name);
     if (defaultWorkflow() === name) setDefault(null);
     return ok({ ok: true, ...workflowsState() });

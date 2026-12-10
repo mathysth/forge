@@ -60,11 +60,13 @@ export function learningEnabled(root) {
   return loadConfig(root).learn?.auto !== false;
 }
 
-const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8').slice(0, MAX_TEXT) : null);
+const readAll = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+const read = (file) => readAll(file)?.slice(0, MAX_TEXT) ?? null;
 
+// The lessons section is looked for in the whole progress.md: it is usually written last.
 function lessons(progress) {
   const match = progress?.match(/^#+\s*Lessons\b[^\n]*\n([\s\S]*?)(?=^#+\s|$(?![\s\S]))/im);
-  return match?.[1].trim() || null;
+  return match?.[1].trim().slice(0, MAX_TEXT) || null;
 }
 
 function traces(root, { dir, rel }) {
@@ -84,7 +86,7 @@ function traces(root, { dir, rel }) {
     questions: answered.filter(Boolean),
     decisions: read(join(dir, 'decisions.md')),
     failing_reports: failing,
-    lessons: lessons(read(join(dir, 'progress.md'))),
+    lessons: lessons(readAll(join(dir, 'progress.md'))),
   };
 }
 

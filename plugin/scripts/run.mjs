@@ -444,7 +444,7 @@ function stopMessage(awaiting, runDir) {
     case 'rule':
       return `Rule of step "${awaiting.step}": "${awaiting.if}" (${awaiting.reason}). Tell the user and wait. Run "run.mjs resume ${runDir}" only after they explicitly say to go on.`;
     default: {
-      const result = awaiting.step && existsSync(join(runDir, 'final.md')) ? ` (${runDir}/final.md)` : '';
+      const result = awaiting.step && existsSync(join(resolve(projectRoot(), runDir), 'final.md')) ? ` (${runDir}/final.md)` : '';
       return `Step "${awaiting.step}" asks for a stop. Show the user its result${result} and wait. Run "run.mjs resume ${runDir}" only after they explicitly say to go on.`;
     }
   }

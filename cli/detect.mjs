@@ -15,7 +15,7 @@ export function detect(root) {
   return {
     tracker: /gitlab/i.test(remote) ? 'gitlab' : /github\.com/i.test(remote) ? 'github' : 'file',
     remote,
-    repoPath: remote.replace(/\.git$/, '').replace(/^.*?[:/]([^/:]+\/.+)$/, '$1').replace(/^\/+/, ''),
+    repoPath: remote.replace(/\.git$/, '').replace(/^[a-z][a-z+.-]*:\/\/(?:[^@/]+@)?[^/]+\//i, '').replace(/^[^@/]+@[^:/]+:/, ''),
     base: baseBranch(root),
     url: devServerUrl(root, deps),
     onEdit,
