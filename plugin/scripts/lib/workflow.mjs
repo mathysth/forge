@@ -4,8 +4,8 @@
 // editor (ui.mjs) and the forge command (forge add, forge install).
 //
 // A workflow, in short (docs/workflow.md has every field):
-//   { version: 2, name, input: ticket|merge-request, path?, notes?,
-//     steps: [{ id, skill, args, context: main|fresh, model, effort, stop, verdict, when, outputs, notes, rules }],
+//   { version: 2, name, input: ticket|merge-request|text, path?, notes?,
+//     steps: [{ id, skill, args, context: main|fresh, model, effort, stop, verdict, when, map, outputs, notes, rules }],
 //     loops: [{ id, checks: [step ids], fix: step id, max: 1-5 }] }
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -16,7 +16,7 @@ export const STOP_VALUES = ['never', 'if-questions', 'always'];
 export const CONTEXT_VALUES = ['main', 'fresh'];
 export const WHEN_VALUES = ['always', 'runtime'];
 export const PLACEHOLDERS = ['input', 'failed_reports', 'ticket_ref', 'ticket_id', 'run_dir', 'base', 'project_root'];
-export const INPUT_VALUES = ['ticket', 'merge-request'];
+export const INPUT_VALUES = ['ticket', 'merge-request', 'text'];
 export const WORKFLOW_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 export const RULE_THEN = ['switch', 'stop'];
 // Claude Code's model aliases; a full model id (claude-…) is accepted too. Unset means the session's.
@@ -93,8 +93,14 @@ export function listPresets() {
 // Which workflow a run follows
 // ---------------------------------------------------------------------------------------------
 
-// What /forge:run was given: a merge request (!12, a merge_requests or pull URL) or a ticket.
-export const inputOf = (ref) => (/merge_requests\/\d+|\/pull\/\d+|^!\d+$/.test(String(ref)) ? 'merge-request' : 'ticket');
+// What /forge:run was given: a merge request (!12, a merge_requests or pull URL), a description in
+// words (text with spaces that is not a link: a workflow that creates the ticket) or a ticket.
+export function inputOf(ref) {
+  const s = String(ref).trim();
+  if (/merge_requests\/\d+|\/pull\/\d+|^!\d+$/.test(s)) return 'merge-request';
+  if (/\s/.test(s) && !/^https?:\/\//.test(s)) return 'text';
+  return 'ticket';
+}
 
 // The one asked for by name; otherwise the only one that starts from this kind of input; otherwise
 // the project's default among those. Returns the workflow or { error }.
@@ -160,6 +166,7 @@ function stepErrors(step, i, positionOf) {
   if (step.model !== undefined && !MODEL_ALIASES.includes(step.model) && !MODEL_ID.test(step.model)) errors.push(`${at}.model must be ${MODEL_ALIASES.join(' | ')} or a full model id (claude-…)`);
   if (step.effort !== undefined && !EFFORT_VALUES.includes(step.effort)) errors.push(`${at}.effort must be ${EFFORT_VALUES.join(' | ')}`);
   if (step.verdict !== undefined && typeof step.verdict !== 'boolean') errors.push(`${at}.verdict must be true or false`);
+  if (step.map !== undefined && typeof step.map !== 'boolean') errors.push(`${at}.map must be true or false`);
   if (step.outputs !== undefined && !(Array.isArray(step.outputs) && step.outputs.every((o) => typeof o === 'string'))) errors.push(`${at}.outputs must be a list of paths`);
   if (step.notes !== undefined && typeof step.notes !== 'string') errors.push(`${at}.notes must be text`);
   if (step.rules !== undefined && !Array.isArray(step.rules)) errors.push(`${at}.rules must be a list`);

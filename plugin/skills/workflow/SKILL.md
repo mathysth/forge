@@ -20,8 +20,9 @@ forge imposes no chain. The user decides every step; you help them express it an
 
 1. Show what exists: `node $FORGE/scripts/workflow.mjs list` (`show` argument: print each as a numbered
    list and stop). Ask whether to change one of them or create a new one, and for a new one its name
-   (lowercase, hyphens) and what it starts from: a ticket, or a merge request (`"input":
-   "merge-request"`, for review feedback). Then show the presets (`node $FORGE/scripts/workflow.mjs presets`) as optional starting points, and the
+   (lowercase, hyphens) and what it starts from: a ticket, a merge request (`"input":
+   "merge-request"`, for review feedback) or a description (`"input": "text"`, to create the ticket with
+   `forge:new-ticket`). Then show the presets (`node $FORGE/scripts/workflow.mjs presets`) as optional starting points, and the
    skills available here (`node $FORGE/scripts/workflow.mjs skills`) grouped by origin.
 2. Ask the user to describe their chain in their own words ("first X, then Y, check with Z and W,
    fix with V, max two rounds, stop before commit"). If they name a preset, start from it.
@@ -37,6 +38,7 @@ forge imposes no chain. The user decides every step; you help them express it an
    - `stop`: `if-questions` where the user wants to answer open questions, `always` where they want to
      review before going on (at least at the end is a good default; say so, do not impose it);
    - `when: "runtime"` for steps that need the running app;
+   - `map: false` for steps that do not read code (the Graphify code map is on by default for every step);
    - `outputs`: files in the run folder the next steps depend on.
    - `notes`: instructions the user wants given to the agent at this step (a top-level `notes` for
      every step);

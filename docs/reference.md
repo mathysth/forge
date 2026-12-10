@@ -100,7 +100,7 @@ forge fetches ticket 123, creates the branch the ticket suggests, runs each step
 | Command | What it does |
 |---------|--------------|
 | `forge install [--yes]` | Set up forge in the current project (see [Install](#install)). |
-| `forge ui [--port N] [--no-docker]` | Open the web app in your browser (default port `4747`, bound to `127.0.0.1` only). It runs in Docker, which mounts your home folder; `--no-docker` runs it directly with Node (the app must then be built: `npm run build` in `app/`). |
+| `forge ui [--port N] [--no-docker]` | Open the web app in your browser (default port `4747`, bound to `127.0.0.1` only). It runs in Docker, which mounts your home folder; `--no-docker` runs it directly with Node (the app must then be built: `npm run build` in `app/`). Run it from a project to open that one, or from anywhere to open the last one; the project menu at the top of the sidebar switches between your forge projects (kept in `~/.config/forge/projects.json`) without restarting. |
 | `forge check` | Validate `.forge/config.json` and every workflow of the project. |
 | `forge doctor` | Show which tools forge can use here: Claude CLI, plugin, tracker access, Graphify, config, workflows, code map. |
 | `forge add <file\|url> [--name N] [--force]` | Install a workflow someone exported. |
@@ -139,6 +139,8 @@ Without a global install, prefix with `npx github:mathysth/forge`, e.g. `npx git
 | `/forge:report` | `<run_dir>` | Write `final.md`: verdict per requirement, evidence, manual test steps, suggested commit message. |
 | `/forge:ship` | `<run_dir> [--mr]` | Commit the change with the suggested message, push the branch, and with `--mr` open the merge request (`glab` or `gh`). Never forces, never amends, refuses the base branch. To approve before it runs, make the step before it stop. |
 | `/forge:correct` | `[auto \| run_dir \| recent \| pasted review comments]` | Turn mistakes, repeated failures, answers you keep giving and review comments into enforced rules. `auto` runs at the end of each run. |
+| `/forge:new-ticket` | `draft\|create <run_dir> [description]` | Draft a ticket from a description, grounded in the code, then create it in your tracker (CLI, API or MCP, as configured) and save it in the run. The `new-ticket` template starts from a description: `/forge:run "what it is about" --workflow new-ticket`. |
+| `/forge:retro` | `<MR> <run_dir>` | Why colleagues found blocking issues after forge's reviews: for each blocking comment, what forge reviewed and the cause of the miss, with lessons and proposals in `retro.md`. Put it first in a merge-request workflow. |
 | `/forge:features` | `[feature \| refresh \| path in the app]` | Create or refresh the feature map the runtime evaluator uses to find its way in the app. |
 
 forge also ships an agent, **`forge:evaluator`**: a read-only reviewer used by default for fresh-context checks.
@@ -188,7 +190,7 @@ Every save goes through the same validation as the CLI. The server listens on `1
 | `notes` | none | text | Instructions given to the agent with the skill; they win over the skill's defaults. |
 | `rules` | none | list | Special cases, see below. |
 
-Top-level keys: `version` (`2`), `name`, `description`, `input` (`ticket` \| `merge-request`), `notes` (given to every step), `steps`, `loops`, `layout` (editor positions only: `{ "<step id>": { "x": 640, "y": 140, "z": 1 } }`, ignored when running).
+Top-level keys: `version` (`2`), `name`, `description`, `input` (`ticket` \| `merge-request` \| `text`: a description in words, e.g. for a workflow that creates the ticket with `forge:new-ticket`), `notes` (given to every step), `steps`, `loops`, `layout` (editor positions only: `{ "<step id>": { "x": 640, "y": 140, "z": 1 } }`, ignored when running).
 
 ### What a step receives (placeholders)
 
@@ -249,7 +251,7 @@ A project can have as many workflows as it needs, for example `dev` (starts from
 Which one a run uses:
 
 1. the one named with `--workflow`;
-2. else the only workflow whose `input` matches what you gave (`!123` or a merge-request URL → `merge-request`, anything else → `ticket`);
+2. else the only workflow whose `input` matches what you gave (`!123` or a merge-request URL → `merge-request`, words with spaces that are not a link → `text`, anything else → `ticket`);
 3. else the project default (`workflows.default` in `config.json`, set from the editor).
 
 Each run has its own folder: `.forge/runs/<id>/<workflow>/`.
@@ -349,7 +351,7 @@ Hooks shipped with the plugin, **active only in projects that have `.forge/confi
 - **Rules**: `.forge/rules/`, one rule per file with what enforces it. `/forge:correct` creates them from mistakes, preferring a lint rule, a type or a test over prose.
 - **Feature map**: `.forge/features/` describes how to reach and observe each feature in the running app; `forge:runtime` uses it. `/forge:features refresh` updates it.
 - **Calibration**: `.forge/calibration/` holds examples of what this project counts as a real defect; the evaluators read them before judging.
-- **Code map**: Graphify writes `graphify-out/` (ignored by git) so agents query the code structure instead of reading folders, which saves tokens. Every step that reads code (plan, implement, verify, fix, design, features) starts with `scripts/map.mjs refresh`: in a ticket's worktree it copies the main checkout's map, then updates it to the code on disk (local, no LLM, skipped when nothing changed). Steps then ask `graphify query`, `explain`, `affected` (what depends on a symbol) and `path` before opening files. Without Graphify, they fall back to grep and an Explore subagent.
+- **Code map**: Graphify writes `graphify-out/` (ignored by git) so agents query the code structure instead of reading folders, which saves tokens. Before every step, `run.mjs` refreshes the map and hands the agent how to query it, whatever the skill (your own included); turn it off per step with `"map": false` (the *Code map* switch in the editor). Forge's own skills also call `scripts/map.mjs refresh` when run alone. In a ticket's worktree it copies the main checkout's map, then updates it to the code on disk (local, no LLM, skipped when nothing changed). Steps then ask `graphify query`, `explain`, `affected` (what depends on a symbol) and `path` before opening files. Without Graphify, they fall back to grep and an Explore subagent.
 
 ---
 

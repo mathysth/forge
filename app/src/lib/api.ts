@@ -6,11 +6,16 @@ export class ApiError extends Error {
   }
 }
 
+// The project the page was loaded for: the server refuses a write meant for another project, e.g.
+// from a tab left open after another tab switched projects.
+let openRoot = '';
+export const setOpenRoot = (root: string) => (openRoot = root);
+
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
     // The server refuses writes without this header, so a page from another site cannot send them.
-    headers: method === 'POST' ? { 'Content-Type': 'application/json', 'X-Forge': '1' } : {},
+    headers: method === 'POST' ? { 'Content-Type': 'application/json', 'X-Forge': '1', ...(openRoot ? { 'X-Forge-Root': encodeURIComponent(openRoot) } : {}) } : {},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -18,10 +23,14 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
   return data as T;
 }
 
+type ProjectList = { current: string; projects: { path: string; name: string; saved: boolean; found: boolean }[] };
 type WorkflowsState = { default: string | null; workflows: NamedWorkflow[] };
 
 export const api = {
   state: () => request<AppState>('GET', '/api/state'),
+  projects: () => request<ProjectList>('GET', '/api/projects'),
+  openProject: (path: string) => request<ProjectList>('POST', '/api/project', { path }),
+  forgetProject: (path: string) => request<ProjectList>('POST', '/api/project-forget', { path }),
   agent: (name: string) => request<{ name: string; path: string; content: string }>('GET', `/api/agent?name=${encodeURIComponent(name)}`),
   skill: (name: string) => request<{ name: string; path: string; content: string }>('GET', `/api/skill?name=${encodeURIComponent(name)}`),
   dirs: (path: string) => request<{ path: string; parent: string; forge: boolean; dirs: { name: string; forge: boolean }[] }>('GET', `/api/dirs?path=${encodeURIComponent(path)}`),

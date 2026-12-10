@@ -36,7 +36,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fail, parseArgs, printJson } from './lib/cli.mjs';
 import { findProjectRoot, loadConfig } from './lib/config.mjs';
 import { learningEnabled, learningRoot, pendingRuns } from './lib/learn.mjs';
-import { pickWorkflow, ruleTargetErrors, validateWorkflow, workflowHome } from './lib/workflow.mjs';
+import { MAP_OFF, refreshMap } from './lib/map.mjs';
+import { inputOf, pickWorkflow, ruleTargetErrors, validateWorkflow, workflowHome } from './lib/workflow.mjs';
 
 const now = () => new Date().toISOString();
 
@@ -142,8 +143,10 @@ function cmdSwitch(runDir) {
 
   // In another repository, the base branch is that repository's, and the ticket goes by its URL so
   // that "123" is not read as an issue of the other project.
+  // A run that started from a description goes on with the ticket it created.
   const elsewhere = workflowHome(root, target.workflow) !== root;
-  const ticket = elsewhere && existsSync(join(path, 'ticket.json')) ? JSON.parse(readFileSync(join(path, 'ticket.json'), 'utf8')) : {};
+  const created = inputOf(state.ticket_ref) === 'text';
+  const ticket = (elsewhere || created) && existsSync(join(path, 'ticket.json')) ? JSON.parse(readFileSync(join(path, 'ticket.json'), 'utf8')) : {};
   const from = { project: root, workflow: state.workflow_id, run_dir: path, step: state.awaiting.step, if: state.awaiting.if, reason: state.awaiting.reason };
   const next = createRun(root, config, ticket.url || state.ticket_ref, elsewhere ? undefined : state.base, state.awaiting.workflow, from);
 
@@ -202,9 +205,14 @@ function createRun(here, hereConfig, ref, baseOption, workflowName, from = null)
   mkdirSync(join(path, 'reports'), { recursive: true });
   const base = baseOption || config.branch.base;
   if (baseOption && !branchExists(root, baseOption)) fail(`forge: base branch "${baseOption}" not found locally or on origin (git fetch?)`);
-  const worktree = config.worktree?.enabled ? ensureWorktree(root, config, id, base) : null;
+  // A run from a description has no ticket yet, so no worktree: it gets one when it switches to the
+  // workflow that works on the ticket it created.
+  const fromText = inputOf(ref) === 'text';
+  const worktree = config.worktree?.enabled && !fromText ? ensureWorktree(root, config, id, base) : null;
 
-  const placeholders = { input: ref, ticket_ref: ref, ticket_id: id, run_dir: runDir, base, project_root: worktree?.path || root };
+  // From a description, {input}, {ticket_ref} and {ticket_id} are filled at each step: the
+  // description until a step creates the ticket, that ticket afterwards.
+  const placeholders = { ...(fromText ? {} : { input: ref, ticket_ref: ref, ticket_id: id }), run_dir: runDir, base, project_root: worktree?.path || root };
   const state = {
     ticket_ref: ref,
     ticket_id: id,
@@ -244,6 +252,7 @@ function initialStepState(step, placeholders, config) {
     verdict_required: Boolean(step.verdict),
     outputs: step.outputs || [],
     notes: step.notes || '',
+    map: step.map !== false,
     rules: (step.rules || []).map((r) => ({ if: r.if, then: r.then, workflow: r.workflow, ask: r.ask !== false })),
     status: canRun(step, config) ? 'pending' : 'skipped',
     verdict: null,
@@ -265,9 +274,11 @@ function canRun(step, config) {
 }
 
 // The run id names the run folder: mr-<n> for a merge request, the key for Linear or Jira (ABC-12),
-// the number for an issue, else the reference made safe for a folder name.
+// the number for an issue, new-<first words> for a description, else the reference made safe for a
+// folder name.
 function runIdFromRef(ref) {
   const s = String(ref);
+  if (inputOf(s) === 'text') return `new-${s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '')}`;
   const mergeRequest = s.match(/merge_requests\/(\d+)/)?.[1] || s.match(/^!(\d+)$/)?.[1] || s.match(/\/pull\/(\d+)/)?.[1];
   if (mergeRequest) return `mr-${mergeRequest}`;
   const key = s.match(/([A-Z][A-Z0-9]+-\d+)/)?.[1];
@@ -324,14 +335,14 @@ function failedChecks(state, loop) {
 
 function nextStep(step, state, runDir) {
   const reportPath = step.verdict_required ? { report_path: `${runDir}/reports/${step.id}.${step.runs + 1}.md` } : {};
-  return { stop: false, step: stepForAgent(step, '', state.notes), ...reportPath };
+  return { stop: false, step: stepForAgent(step, '', state, runDir), ...reportPath };
 }
 
 function nextFixStep(step, loop, failed, state, runDir) {
   const reports = failed.map((s) => `${runDir}/${s.report}`);
   return {
     stop: false,
-    step: stepForAgent(step, reports.join(' '), state.notes),
+    step: stepForAgent(step, reports.join(' '), state, runDir),
     loop: { id: loop.id, round: loop.round + 1, max: loop.max },
     failed_checks: failed.map((s, i) => ({ id: s.id, report: reports[i] })),
     // The previous fix did not get these checks green: more of the same approach rarely does.
@@ -340,16 +351,38 @@ function nextFixStep(step, loop, failed, state, runDir) {
 }
 
 // What the agent needs to execute a step: the run's bookkeeping is left out, the workflow's notes
-// come before the step's own, and the special cases are numbered for "done --rule <n>".
-function stepForAgent(step, failedReports, workflowNotes) {
-  const { history, runs, status, verdict, report, notes, rules, ...rest } = step;
-  const allNotes = [workflowNotes, notes].filter((n) => n && n.trim()).join('\n\n');
+// come before the step's own, and the special cases are numbered for "done --rule <n>". With the
+// code map on (the default), the map is refreshed here, so any skill gets it without asking for it.
+function stepForAgent(step, failedReports, state, runDir) {
+  const { history, runs, status, verdict, report, notes, rules, map, ...rest } = step;
+  const allNotes = [state.notes, notes].filter((n) => n && n.trim()).join('\n\n');
   return {
     ...rest,
-    args: String(rest.args || '').replace(/\{failed_reports\}/g, failedReports).trim(),
+    map: map === false ? MAP_OFF : codeMap(state.worktree || projectRoot()),
+    args: fillPlaceholders(rest.args, { failed_reports: failedReports, ...ticketPlaceholders(state, runDir) }).trim(),
     ...(allNotes ? { notes: allNotes } : {}),
     ...(rules?.length ? { rules: rules.map((r, n) => ({ n, if: r.if, then: r.then === 'switch' ? `switch to workflow ${r.workflow}` : 'stop and tell the user' })) } : {}),
   };
+}
+
+// Only a run from a description has these left to fill: the ticket once a step created it.
+function ticketPlaceholders(state, runDir) {
+  if (inputOf(state.ticket_ref) !== 'text') return {};
+  const file = join(resolve(projectRoot(), runDir), 'ticket.json');
+  const ticket = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+  if (!ticket) return { input: state.ticket_ref, ticket_ref: state.ticket_ref, ticket_id: state.ticket_id };
+  const ref = ticket.url || ticket.ref || ticket.id;
+  return { input: ref, ticket_ref: ref, ticket_id: String(ticket.id) };
+}
+
+// Refreshing the map can take minutes on a large repository; a failure leaves the step without the
+// map rather than stopping the run.
+function codeMap(dir) {
+  try {
+    return refreshMap(dir);
+  } catch (err) {
+    return `No code map: refreshing it failed (${String(err.message).split('\n')[0]}). Find code with grep and an Explore subagent.`;
+  }
 }
 
 // The special case named by --rule, checked before anything is recorded.

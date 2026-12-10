@@ -10,7 +10,7 @@ valid workflow. Presets in `templates/workflows/` are optional starting points. 
 
 `/forge:run <ref> --workflow <name>` picks one explicitly. Without it, `run.mjs` takes the only workflow
 whose `input` matches the ref (a merge request link, `!123` or a pull request URL → `merge-request`,
-anything else → `ticket`), else `workflows.default` from `.forge/config.json` among those, else it
+words with spaces that are not a link → `text`, anything else → `ticket`), else `workflows.default` from `.forge/config.json` among those, else it
 asks. Each run lives in `.forge/runs/<id>/<workflow>/` (`<id>` is `mr-123` for a merge request), so the
 same ticket can go through several workflows.
 
@@ -35,7 +35,7 @@ when the run starts. Validate any file with `node plugin/scripts/workflow.mjs ch
 }
 ```
 
-Top level: `version` (2), `name`, `description`, `input` (`ticket` default, or `merge-request`),
+Top level: `version` (2), `name`, `description`, `input` (`ticket` default, `merge-request`, or `text`: a description, for a workflow that creates the ticket; such a run has no worktree, `{input}`, `{ticket_ref}` and `{ticket_id}` become the created ticket once `ticket.json` exists, and a switch carries that ticket),
 `steps`, `loops`.
 
 ## Steps
@@ -54,6 +54,7 @@ Steps run in order. Any skill can be a step: forge's, the project's, the user's,
 | `verdict` | `false`  | boolean | The step must end with `pass` / `fail` / `blocked` and a report. Required to be a loop check. |
 | `stop`    | `never`  | `never` \| `if-questions` \| `always` | `if-questions`: pause if the step wrote `questions.md`. `always`: pause for the user's go-ahead. |
 | `when`    | `always` | `always` \| `runtime` | `runtime`: skipped when `config.runtime.kind` is `none`. |
+| `map`     | `true`   | boolean | The Graphify code map. On: `run.mjs` refreshes the map before the step and tells the agent how to query it, whatever the skill. `false`: the agent is told not to use it. |
 | `outputs` | none     | paths in the run folder | `run.mjs done` refuses to complete the step until they exist. |
 | `notes`   | none     | text | Instructions given to the agent with the skill. They win over the skill's defaults. A top-level `notes` applies to every step, before the step's own. |
 | `rules`   | none     | list of special cases | See below. |

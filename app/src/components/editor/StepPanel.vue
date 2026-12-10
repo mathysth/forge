@@ -49,7 +49,7 @@ function onId() {
 
 const tabIssue = computed(() => ({
   skill: has(/\.(id|skill)\b/) || !!idProblem.value || !props.step.skill || has(/args|placeholder|\{/),
-  agent: has(/\.(context|agent|model|effort)\b/),
+  agent: has(/\.(context|agent|model|effort|map)\b/),
   flow: has(/\.(stop|when|verdict|outputs)\b|rules|switch|loop/),
   notes: false,
 }));
@@ -83,6 +83,11 @@ function set(field: Partial<Pick<Step, 'context' | 'stop' | 'when'>>) {
 function setVerdict(on: boolean) {
   props.step.verdict = on;
   if (!on) draft.value.loops.forEach((l) => (l.checks = l.checks.filter((c) => c !== props.step.id)));
+  changed();
+}
+function setMap(on: boolean) {
+  if (on) delete props.step.map;
+  else props.step.map = false;
   changed();
 }
 const efforts = computed(() => editor.state.value?.enums.effort ?? []);
@@ -307,6 +312,13 @@ defineExpose({ addCase });
           <p v-else-if="step.agent === 'general-purpose'" class="note ok"><Info :size="16" /><span>Built into Claude Code, so there is no file to read: a general agent that can read, search and edit code with all the tools of your session.</span></p>
           <input v-if="agentValue === '__custom'" v-model="step.agent" class="input mono" placeholder="e.g. my-plugin:reviewer" @input="changed" />
           <span class="hint">The subagents installed in Claude Code (yours, the project's and your plugins') are listed here.</span>
+        </div>
+        <div class="field switch">
+          <div>
+            <span class="label">Code map (Graphify)</span>
+            <p class="hint">forge adds an instruction to the skill: query the Graphify map before opening files, whatever the skill. Before the step, the map is updated only if the code changed since the last update. Turn it off when the step does not read code.</p>
+          </div>
+          <Toggle :model-value="step.map !== false" label="Code map (Graphify)" @update:model-value="setMap" />
         </div>
       </div>
 

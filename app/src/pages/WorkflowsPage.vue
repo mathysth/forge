@@ -79,7 +79,7 @@ const importFile = () => run(async () => {
   return name;
 }, (name) => name && toast(`${name} imported`));
 
-const inputLabel = (input?: InputValue) => (input === 'merge-request' ? 'Merge request' : 'Ticket');
+const inputLabel = (input?: InputValue) => (input === 'merge-request' ? 'Merge request' : input === 'text' ? 'Description' : 'Ticket');
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { api } from './api';
+import { api, setOpenRoot } from './api';
 import type { AppState, NamedWorkflow } from './types';
 
 const state = ref<AppState | null>(null);
@@ -8,6 +8,7 @@ const error = ref<string | null>(null);
 async function load() {
   try {
     state.value = await api.state();
+    setOpenRoot(state.value.root);
     error.value = null;
   } catch (err) {
     error.value = (err as Error).message;

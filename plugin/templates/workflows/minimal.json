@@ -3,13 +3,13 @@
   "name": "Minimal",
   "description": "Ticket → implementation → one fresh check with a single fix round → report.",
   "steps": [
-    { "id": "intake",    "skill": "forge:intake",    "args": "{ticket_ref} {run_dir}", "context": "main",  "stop": "never" },
-    { "id": "implement", "skill": "forge:implement", "args": "{run_dir}",              "context": "main",  "stop": "never" },
-    { "id": "verify",    "skill": "forge:verify",    "args": "{run_dir}",              "context": "fresh", "stop": "never", "verdict": true },
-    { "id": "fix",       "skill": "forge:fix",       "args": "{run_dir} {failed_reports}","context": "fresh", "stop": "never" },
-    { "id": "report",    "skill": "forge:report",    "args": "{run_dir}",              "context": "main",  "stop": "always" }
+    {"id": "intake", "skill": "forge:intake", "args": "{ticket_ref} {run_dir}", "context": "main", "stop": "never", "model": "haiku", "effort": "low"},
+    {"id": "implement", "skill": "forge:implement", "args": "{run_dir}", "context": "main", "stop": "never", "model": "opus", "effort": "medium"},
+    {"id": "verify", "skill": "forge:verify", "args": "{run_dir}", "context": "fresh", "stop": "never", "verdict": true, "model": "opus", "effort": "high"},
+    {"id": "fix", "skill": "forge:fix", "args": "{run_dir} {failed_reports}", "context": "fresh", "stop": "never", "model": "opus", "effort": "medium"},
+    {"id": "report", "skill": "forge:report", "args": "{run_dir}", "context": "main", "stop": "always", "model": "sonnet", "effort": "low"}
   ],
   "loops": [
-    { "id": "quality", "checks": ["verify"], "fix": "fix", "max": 1 }
+    {"id": "quality", "checks": ["verify"], "fix": "fix", "max": 1}
   ]
 }

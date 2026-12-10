@@ -4,7 +4,7 @@
 export type StopValue = 'never' | 'if-questions' | 'always';
 export type ContextValue = 'main' | 'fresh';
 export type WhenValue = 'always' | 'runtime';
-export type InputValue = 'ticket' | 'merge-request';
+export type InputValue = 'ticket' | 'merge-request' | 'text';
 export type EffortValue = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export interface StepRule {
@@ -25,6 +25,7 @@ export interface Step {
   stop?: StopValue;
   verdict?: boolean;
   when?: WhenValue;
+  map?: boolean;
   outputs?: string[];
   notes?: string;
   rules?: StepRule[];
