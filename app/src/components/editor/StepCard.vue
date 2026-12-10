@@ -46,7 +46,7 @@ const model = computed(() => {
     </div>
     <div class="title">{{ step.id || 'untitled' }}</div>
     <code class="skill">{{ step.skill || 'Choose a skill' }}</code>
-    <div v-if="trigger || step.context === 'fresh' || step.model || step.effort || step.stop !== 'never' || step.when === 'runtime'" class="chips">
+    <div v-if="trigger || step.context === 'fresh' || step.model || step.effort || step.stop !== 'never' || step.when === 'runtime' || step.map === false" class="chips">
       <span v-if="trigger" class="chip brand">Starts from the {{ trigger.toLowerCase() }}</span>
       <span v-if="step.model" class="chip model"><Bot :size="12" />{{ model }}</span>
       <span v-else-if="step.context === 'fresh' || step.effort" class="chip model"><Bot :size="12" />Fresh agent</span>
@@ -54,6 +54,7 @@ const model = computed(() => {
       <span v-if="step.stop === 'always'" class="chip warn"><Pause :size="12" />Waits for you</span>
       <span v-else-if="step.stop === 'if-questions'" class="chip">May ask you</span>
       <span v-if="step.when === 'runtime'" class="chip">Needs the running app</span>
+      <span v-if="step.map === false" class="chip">No code map</span>
     </div>
   </div>
 </template>

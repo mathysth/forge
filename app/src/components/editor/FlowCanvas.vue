@@ -18,7 +18,7 @@ const pos = computed(() => resolveLayout(draft.value));
 const main = computed(() => mainSteps(draft.value));
 const sizes = reactive<Record<string, { w: number; h: number }>>({});
 const size = (id: string) => sizes[id] ?? { w: CARD_W, h: 120 };
-const triggerLabel = computed(() => (draft.value.input === 'merge-request' ? 'Merge request' : 'Ticket'));
+const triggerLabel = computed(() => (draft.value.input === 'merge-request' ? 'Merge request' : draft.value.input === 'text' ? 'Description' : 'Ticket'));
 
 const bounds = computed(() => {
   const all = Object.entries(pos.value);
@@ -332,7 +332,7 @@ onUnmounted(() => window.removeEventListener('pointermove', onMove));
 .m-next { fill: var(--border-strong); }
 .m-fail { fill: var(--danger); }
 .start { position: absolute; z-index: 2; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; transform: translateX(-50%); border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); font-size: 13px; white-space: nowrap; box-shadow: var(--shadow); }
-.plus { position: absolute; z-index: 3000; display: grid; place-items: center; width: 24px; height: 24px; transform: translate(-50%, -50%); border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--primary); cursor: pointer; opacity: .85; }
+.plus { position: absolute; z-index: 3000; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; transform: translate(-50%, -50%); border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--primary); cursor: pointer; opacity: .85; }
 .plus:hover { background: var(--primary); border-color: var(--primary); color: #fff; opacity: 1; }
 .plus.end { transform: translate(-50%, 0); }
 .fails { position: absolute; z-index: 2; transform: translate(-50%, -140%); padding: 1px 6px; border-radius: 4px; background: var(--canvas); color: var(--danger); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }

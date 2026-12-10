@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "name": "Merge request review feedback",
+  "description": "A merge request with colleagues' comments → why forge's reviews missed the blocking ones → each comment addressed → fresh check that every comment is closed (2 fix rounds max) → report with replies ready to paste.",
+  "input": "merge-request",
+  "steps": [
+    {"id": "retro", "skill": "forge:retro", "args": "{input} {run_dir}", "context": "fresh", "stop": "never", "model": "opus", "effort": "high"},
+    {"id": "address", "skill": "forge:fix", "args": "{run_dir}", "context": "main", "stop": "if-questions", "notes": "The findings are the unresolved comments of this run's merge request (named in retro.md, which lists the blocking ones): fetch them as forge:retro does. Check out the merge request's source branch first. One minimal change per comment, at the place it points to; a question gets an answer, not a change; a comment that contradicts the ticket goes to questions.md. Write in progress.md a table: comment, status (done, answered, to discuss), file:line, and a reply ready to paste (1 to 3 sentences, in project.report_language). Never post on the merge request.", "model": "opus", "effort": "medium"},
+    {"id": "check", "skill": "forge:verify", "args": "{run_dir}", "context": "fresh", "stop": "never", "verdict": true, "notes": "The requirements are the merge request's unresolved comments listed in progress.md: each one done must be closed in the diff at the place it points to, without changes beyond it.", "model": "opus", "effort": "high"},
+    {"id": "fix", "skill": "forge:fix", "args": "{run_dir} {failed_reports}", "context": "main", "stop": "never", "model": "opus", "effort": "medium"},
+    {"id": "report", "skill": "forge:report", "args": "{run_dir}", "context": "main", "stop": "always", "map": false, "notes": "Include the table of comments with the replies ready to paste.", "model": "sonnet", "effort": "low"}
+  ],
+  "loops": [
+    {"id": "comments", "checks": ["check"], "fix": "fix", "max": 2}
+  ]
+}

@@ -52,7 +52,7 @@ Every run leaves traces: checks that failed, questions you answered, lessons a s
 | **Git your way** | You pick at install which git commands agents may never run (force push, `reset --hard`, `rebase`… are suggested). Commit and push happen only if your workflow has a ship step. Your linters run after every edit. |
 | **Works with your tracker** | GitLab, GitHub, Linear, Jira, or plain markdown files. |
 | **Learns, and shows you what** | Recurring mistakes and answers become rules in `.forge/rules/`. The Learning page lists them; write, edit or delete them in a rich editor. |
-| **Reads less, spends less** | With [Graphify](https://github.com/safishamsi/graphify) installed, forge maps your code once, locally. Every step that reads code asks that map what to open instead of reading whole folders, so it finds the right files faster and uses fewer tokens. |
+| **Reads less, spends less** | With [Graphify](https://github.com/safishamsi/graphify) installed, forge maps your code once, locally. forge keeps it up to date and hands it to every step, your own skills included (turn it off per step), which asks that map what to open instead of reading whole folders, so it finds the right files faster and uses fewer tokens. |
 | **Your design principles** | SOLID by default. Add your own or adapt forge's in Settings: Claude follows them and the design review checks them. |
 
 ## It gets better the more you use it
@@ -77,6 +77,8 @@ Run `/forge:correct recent` every week or so: the more tickets go through forge,
 | pick up a run where it stopped | `/forge:run 123` again |
 | see where a run is | `/forge:run status 123` |
 | change how forge works on your project | `forge ui` |
+| write and create a ticket from a few words | `/forge:run "what it is about"` (with a workflow set to start from a description, e.g. the *new ticket* template) |
+| understand why a colleague found blocking issues forge's reviews passed | a `forge:retro` step first in your merge-request workflow |
 | stop a mistake from happening twice | `/forge:correct` |
 
 ## Install

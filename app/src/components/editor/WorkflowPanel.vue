@@ -55,7 +55,7 @@ function bump(loop: { max: number }, by: number) {
       <div class="field">
         <label for="wf-file">Name</label>
         <input id="wf-file" class="input mono" :value="fileName" @input="rename(($event.target as HTMLInputElement).value)" />
-        <span class="hint">Saved as .forge/workflows/{{ fileName || '…' }}.json. Run it with <code>/forge:run {{ draft.input === 'merge-request' ? '!2345' : '1794' }} --workflow {{ fileName || '…' }}</code>.</span>
+        <span class="hint">Saved as .forge/workflows/{{ fileName || '…' }}.json. Run it with <code>/forge:run {{ draft.input === 'merge-request' ? '!2345' : draft.input === 'text' ? '&quot;what the ticket is about&quot;' : '1794' }} --workflow {{ fileName || '…' }}</code>.</span>
       </div>
       <div class="field">
         <label for="wf-title">Title</label>
@@ -72,8 +72,8 @@ function bump(loop: { max: number }, by: number) {
       </div>
       <div class="field">
         <span class="label">Starts from</span>
-        <Segmented :model-value="draft.input" :options="[{ value: 'ticket', label: 'A ticket' }, { value: 'merge-request', label: 'A merge request' }]" @update:model-value="setInput" />
-        <span class="hint">{{ draft.input === 'merge-request' ? 'Give /forge:run a merge request link or !123 and forge picks this workflow.' : 'Give /forge:run a ticket number, key or link.' }}</span>
+        <Segmented :model-value="draft.input" :options="[{ value: 'ticket', label: 'A ticket' }, { value: 'merge-request', label: 'A merge request' }, { value: 'text', label: 'A description' }]" @update:model-value="setInput" />
+        <span class="hint">{{ draft.input === 'merge-request' ? 'Give /forge:run a merge request link or !123 and forge picks this workflow.' : draft.input === 'text' ? 'Give /forge:run a description in quotes, e.g. to create the ticket first.' : 'Give /forge:run a ticket number, key or link.' }}</span>
       </div>
       <div class="field">
         <label for="wf-desc">Description</label>

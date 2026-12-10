@@ -10,6 +10,9 @@
 //
 // API:
 //   GET  /api/state              workflows, default, skills, templates, nearby forge projects
+//   GET  /api/projects           the projects the app can switch to, and the open one
+//   POST /api/project            { path }: open another forge project (and remember it)
+//   POST /api/project-forget     { path }: take a project off the list
 //   GET  /api/skill?name=…       the text of a skill, to read it before adding it
 //   GET  /api/agent?name=…       the text of a subagent, to read what a fresh-context step runs as
 //   POST /api/run-archive        { dir, archived }: hide a run from the list, or bring it back
@@ -45,15 +48,19 @@ import { CONTEXT_VALUES, EFFORT_VALUES, INPUT_VALUES, MODEL_ALIASES, MODEL_PROVI
 
 const portArg = process.argv.indexOf('--port');
 const port = portArg > -1 ? Number(process.argv[portArg + 1]) : 4747;
-const root = findProjectRoot();
-if (!root) {
-  process.stderr.write('forge: no .forge/config.json found. Run /forge:init first, then start the editor from the project.\n');
+// The project shown is the one forge ui was started from, else the last one opened in the app. The
+// app can switch to any project of the list (~/.config/forge/projects.json), which every start fills.
+const projectsFile = join(homedir(), '.config', 'forge', 'projects.json');
+let root = findProjectRoot() || readProjects().current;
+if (!root || !hasForge(root)) {
+  process.stderr.write('forge: no .forge/config.json found here and no project opened before. Run /forge:init in a project first.\n');
   process.exit(1);
 }
 const host = process.env.FORGE_UI_HOST || '127.0.0.1';
 const appDir = join(PLUGIN_ROOT, '..', 'app', 'dist');
 const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
-const configPath = join(root, '.forge', 'config.json');
+let configPath = join(root, '.forge', 'config.json');
+openProject(root);
 
 // ---------------------------------------------------------------------------------------------
 // Routes
@@ -69,6 +76,21 @@ const routes = {
     models: MODEL_PROVIDERS,
     enums: { context: CONTEXT_VALUES, stop: STOP_VALUES, when: WHEN_VALUES, placeholders: PLACEHOLDERS, input: INPUT_VALUES, model: MODEL_ALIASES, effort: EFFORT_VALUES },
   }),
+
+  'GET /api/projects': () => ok(projectsState()),
+
+  'POST /api/project': ({ path }) => {
+    const target = String(path || '').trim();
+    if (!isAbsolute(target) || !hasForge(target)) return reply(400, { error: `forge is not installed in ${target || 'this folder'}: run /forge:init there first` });
+    openProject(normalize(target));
+    return ok(projectsState());
+  },
+
+  'POST /api/project-forget': ({ path }) => {
+    if (path === root) return reply(400, { error: 'this project is open: switch to another one first' });
+    writeProjects({ ...readProjects(), projects: readProjects().projects.filter((p) => p !== path) });
+    return ok(projectsState());
+  },
 
   'GET /api/skill': (query) => {
     const name = query.get('name');
@@ -250,7 +272,9 @@ function withPathFrom(target, workflow) {
 
 const readConfig = () => (existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {});
 const defaultWorkflow = () => readConfig().workflows?.default;
-const hasForge = (dir) => existsSync(join(dir, '.forge', 'config.json'));
+function hasForge(dir) {
+  return existsSync(join(dir, '.forge', 'config.json'));
+}
 
 function workflowsState() {
   return { default: defaultWorkflow() || null, workflows: listWorkflows(root).map(({ name, workflow }) => ({ name, workflow })) };
@@ -264,6 +288,34 @@ function setDefault(name) {
 }
 
 // Sibling folders where forge is installed, suggested when a workflow works on another repository.
+function readProjects() {
+  const saved = readJsonFile(projectsFile) || {};
+  return { current: saved.current || null, projects: Array.isArray(saved.projects) ? saved.projects : [] };
+}
+
+function writeProjects(value) {
+  mkdirSync(dirname(projectsFile), { recursive: true });
+  writeFileSync(projectsFile, JSON.stringify(value, null, 2) + '\n');
+}
+
+function openProject(path) {
+  root = path;
+  configPath = join(root, '.forge', 'config.json');
+  const { projects } = readProjects();
+  writeProjects({ current: root, projects: projects.includes(root) ? projects : [...projects, root] });
+}
+
+// The saved projects plus the forge projects next to the open one, so a sibling repository shows up
+// before it was ever opened.
+function projectsState() {
+  const nearby = nearbyForgeProjects().map((p) => join(root, p));
+  const paths = [...new Set([...readProjects().projects, ...nearby])];
+  return {
+    current: root,
+    projects: paths.map((path) => ({ path, name: path.split('/').pop(), saved: readProjects().projects.includes(path), found: hasForge(path) })),
+  };
+}
+
 function nearbyForgeProjects() {
   const parent = dirname(root);
   try {
@@ -426,6 +478,8 @@ async function handle(req) {
   const url = new URL(req.url, 'http://localhost');
   const route = routes[`${req.method} ${url.pathname}`];
   if (req.method === 'POST' && req.headers['x-forge'] !== '1') return reply(403, { error: 'missing X-Forge header' });
+  const pageRoot = req.headers['x-forge-root'] && decodeURIComponent(req.headers['x-forge-root']);
+  if (req.method === 'POST' && pageRoot && pageRoot !== root && url.pathname !== '/api/project') return reply(409, { error: `another tab opened ${root}: reload this page` });
   if (!route && req.method === 'GET' && !url.pathname.startsWith('/api/')) return appFile(url.pathname);
   if (!route) return reply(404, { error: 'not found' });
   return route(req.method === 'POST' ? await readBody(req) : url.searchParams);

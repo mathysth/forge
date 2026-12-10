@@ -45,6 +45,7 @@ export function clean(d: Draft): Workflow {
     step.stop = s.stop || 'never';
     if (s.verdict) step.verdict = true;
     if (s.when && s.when !== 'always') step.when = s.when;
+    if (s.map === false) step.map = false;
     if (s.agent) step.agent = s.agent;
     if (s.model) step.model = s.model;
     if (s.effort) step.effort = s.effort;
@@ -77,10 +78,12 @@ export interface Placeholder {
 
 export function placeholders(input: InputValue, workflowName: string, root: string): Placeholder[] {
   const mr = input === 'merge-request';
-  const id = mr ? 'mr-2345' : '1794';
+  const text = input === 'text';
+  const id = mr ? 'mr-2345' : text ? 'new-export-stays-as-csv' : '1794';
   const runDir = `.forge/runs/${id}/${workflowName || 'workflow'}`;
+  const textHelp = 'The description you gave /forge:run, then the ticket once a step created it.';
   return [
-    { key: 'input', label: mr ? 'Merge request' : 'Ticket', example: mr ? '!2345' : '1794', help: mr ? 'Exactly what you gave /forge:run, !123 or a link. For skills that take a merge request.' : 'Exactly what you gave /forge:run, number or link. For skills that take a ticket, like /ticket.' },
+    { key: 'input', label: mr ? 'Merge request' : text ? 'Description, then the ticket' : 'Ticket', example: mr ? '!2345' : text ? 'Export stays as CSV' : '1794', help: mr ? 'Exactly what you gave /forge:run, !123 or a link. For skills that take a merge request.' : text ? textHelp : 'Exactly what you gave /forge:run, number or link. For skills that take a ticket, like /ticket.' },
     { key: 'failed_reports', label: 'What the checks found', example: `${runDir}/reports/verify.1.md`, help: 'The report of each check that failed this round. Give it to the step that fixes.' },
     { key: 'ticket_ref', label: mr ? 'Merge request' : 'Ticket', example: mr ? '!2345' : '1794', help: 'Exactly what you gave /forge:run.' },
     { key: 'ticket_id', label: mr ? 'Run id' : 'Ticket number', example: id, help: mr ? 'mr- followed by the merge request number. Rarely needed.' : 'Only the number, even if you gave a link.' },

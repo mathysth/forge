@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { FilePlus2, GitMerge, LayoutTemplate, RefreshCw, ShieldCheck, Ticket, Zap } from 'lucide-vue-next';
+import { computed, ref, watch } from 'vue';
+import { FilePlus2, GitMerge, LayoutTemplate, PenLine, RefreshCw, ShieldCheck, Ticket, Zap } from 'lucide-vue-next';
 import Modal from './Modal.vue';
 import type { InputValue, Preset } from '../lib/types';
 
@@ -18,6 +18,8 @@ const name = ref(suggestion());
 const input = ref<InputValue>(props.source?.input ?? 'ticket');
 const preset = ref<string | null>(props.presets[0]?.id ?? null);
 const chosen = computed(() => props.presets.find((p) => p.id === preset.value) ?? null);
+// A template that starts from a merge request or a description sets what the workflow starts from.
+watch(chosen, (p) => p && !props.source && (input.value = p.workflow.input ?? 'ticket'), { immediate: true });
 const problem = computed(() => {
   if (!name.value) return '';
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(name.value)) return 'Lowercase letters, digits and hyphens, starting with a letter.';
@@ -59,6 +61,7 @@ const isFix = (id: string) => chosen.value?.workflow.loops?.some((l) => l.fix ==
             <div class="inputs">
               <button type="button" class="in" :class="{ on: input === 'ticket' }" @click="input = 'ticket'"><Ticket :size="16" />A ticket</button>
               <button type="button" class="in" :class="{ on: input === 'merge-request' }" @click="input = 'merge-request'"><GitMerge :size="16" />A merge request</button>
+              <button type="button" class="in" :class="{ on: input === 'text' }" @click="input = 'text'"><PenLine :size="16" />A description</button>
             </div>
           </div>
         </form>
@@ -105,8 +108,8 @@ const isFix = (id: string) => chosen.value?.workflow.loops?.some((l) => l.fix ==
 .text { display: flex; flex-direction: column; min-width: 0; }
 .text span { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .form { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
-.inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.in { display: flex; align-items: center; justify-content: center; gap: 8px; height: 38px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); cursor: pointer; font-weight: 500; }
+.inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.in { display: flex; align-items: center; justify-content: center; gap: 8px; height: 38px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); cursor: pointer; font-weight: 500; padding: 0 12px; white-space: nowrap; }
 .in.on { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); background: var(--primary-soft); color: var(--primary); }
 .right { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 10px; background-color: var(--canvas); background-image: radial-gradient(var(--border-strong) 1px, transparent 1px); background-size: 18px 18px; min-width: 0; overflow: auto; }
 .flow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; position: relative; }

@@ -8,7 +8,9 @@
       "skill": "forge:intake",
       "args": "{ticket_ref} {run_dir}",
       "context": "main",
-      "stop": "never"
+      "stop": "never",
+      "model": "haiku",
+      "effort": "low"
     },
     {
       "id": "plan",
@@ -19,14 +21,18 @@
       "outputs": [
         "contract.json",
         "plan.md"
-      ]
+      ],
+      "model": "opus",
+      "effort": "high"
     },
     {
       "id": "implement",
       "skill": "forge:implement",
       "args": "{run_dir}",
       "context": "main",
-      "stop": "never"
+      "stop": "never",
+      "model": "opus",
+      "effort": "medium"
     },
     {
       "id": "verify",
@@ -34,7 +40,9 @@
       "args": "{run_dir}",
       "context": "fresh",
       "stop": "never",
-      "verdict": true
+      "verdict": true,
+      "model": "opus",
+      "effort": "high"
     },
     {
       "id": "design",
@@ -42,7 +50,9 @@
       "args": "{run_dir}",
       "context": "fresh",
       "stop": "never",
-      "verdict": true
+      "verdict": true,
+      "model": "opus",
+      "effort": "high"
     },
     {
       "id": "runtime",
@@ -51,14 +61,18 @@
       "context": "fresh",
       "stop": "never",
       "verdict": true,
-      "when": "runtime"
+      "when": "runtime",
+      "model": "sonnet",
+      "effort": "medium"
     },
     {
       "id": "fix",
       "skill": "forge:fix",
       "args": "{run_dir} {failed_reports}",
       "context": "fresh",
-      "stop": "never"
+      "stop": "never",
+      "model": "opus",
+      "effort": "medium"
     },
     {
       "id": "report",
@@ -68,7 +82,9 @@
       "stop": "always",
       "outputs": [
         "final.md"
-      ]
+      ],
+      "model": "sonnet",
+      "effort": "low"
     }
   ],
   "loops": [

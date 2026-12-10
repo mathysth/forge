@@ -1,7 +1,7 @@
 ---
 name: run
-description: Drive a ticket or a merge request through one of the workflows the project defined in .forge/workflows/, step by step, in the order the run script gives, stopping only where the workflow says. Use when the user says "forge <ticket>", "run the workflow on <ticket>", "take ticket <id> end to end", gives a ticket and wants it handled autonomously, gives a merge request with review feedback to process, or wants to resume or check a forge run.
-argument-hint: "<ticket ref: #123 | ABC-123 | URL | file> | <merge request: !123 | URL> [--workflow <name>] [--base <branch>] | status <ref>"
+description: Drive a ticket or a merge request through one of the workflows the project defined in .forge/workflows/, step by step, in the order the run script gives, stopping only where the workflow says. Use when the user says "forge <ticket>", "run the workflow on <ticket>", "take ticket <id> end to end", gives a ticket and wants it handled autonomously, gives a merge request with review feedback to process, gives a description for a workflow that creates the ticket, or wants to resume or check a forge run.
+argument-hint: "<ticket ref: #123 | ABC-123 | URL | file> | <merge request: !123 | URL> | \"<description in words>\" [--workflow <name>] [--base <branch>] | status <ref>"
 ---
 
 # forge:run — orchestrate one ticket
@@ -16,7 +16,7 @@ run from the project root.
 ## Start or resume
 
 1. `node $FORGE/scripts/run.mjs start <ref> [--workflow <name>] [--base <branch>]` → `run_dir`, `workflow`,
-   `base`, `resumed`, `awaiting`.
+   `base`, `resumed`, `awaiting`. A description is passed in quotes, as one argument.
    - Workflow: a project can have several (`node $FORGE/scripts/workflow.mjs list`). Pass `--workflow`
      when the user names one or describes a situation one of them is for (e.g. "a colleague left
      comments on my MR" → the merge-request workflow). Otherwise the script picks: the only workflow
@@ -44,8 +44,8 @@ run from the project root.
 
 Repeat until `run.mjs next` returns `done: true` or `stop: true`:
 
-1. `node $FORGE/scripts/run.mjs next <run_dir>` → `step` (`id`, `skill`, `args`, `context`, `agent`,
-   `model`, `effort`, `verdict_required`, `outputs`, and when set `notes` and `rules`), plus `report_path` for verdict
+1. `node $FORGE/scripts/run.mjs next <run_dir>` (allow it up to 10 minutes: it refreshes the code map first, usually in seconds) → `step` (`id`, `skill`, `args`, `context`, `agent`,
+   `model`, `effort`, `verdict_required`, `outputs`, `map`, and when set `notes` and `rules`), plus `report_path` for verdict
    steps, and `loop` + `failed_checks` when the step is a loop's fix step (plus `retry` when a
    previous round did not fix them: pass it on). `done: true` with
    `switched_to` means the run moved to another workflow: continue with its `run_dir`.
@@ -53,7 +53,9 @@ Repeat until `run.mjs next` returns `done: true` or `stop: true`:
    - `context: "main"`: invoke the skill with the Skill tool, `skill` and `args` exactly as given. For a
      fix step, tell the skill which reports failed (`failed_checks`) if its arguments do not already
      point to them. `step.notes` are the user's instructions for this step: follow them while
-     executing the skill; they win over the skill's defaults when they conflict.
+     executing the skill; they win over the skill's defaults when they conflict. `step.map` says
+     whether to use the Graphify code map and how (run.mjs already refreshed it): apply it to the
+     whole step, even when the skill says otherwise about the map.
    - `context: "fresh"`: spawn one foreground subagent with the Agent tool. `subagent_type` is
      `step.agent` if set, otherwise `forge:evaluator` for verdict steps and `general-purpose` for
      others. When `step.model` is set, pass it as the Agent tool's `model`; when `step.effort` is set,
@@ -77,6 +79,7 @@ You are running step "<step id>" of forge run <run_dir>.
 [worktree] Work only inside <worktree path>: it is the checkout of this ticket.
 Invoke the skill `<skill>` with arguments `<args>` and follow it completely.
 [notes] The user's instructions for this step, which win over the skill's defaults: <notes>
+Code map, which wins over what the skill says about it: <map>
 [retry] <retry>
 [rules] Then say whether one of these situations is clearly true, with one sentence of evidence:
 <n>. <if>   (one line per rule)

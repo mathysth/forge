@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "name": "New ticket from a description",
+  "description": "A description in words → a ticket drafted from the code, read by you → created in your tracker. Add steps after it, or a special case that switches to your dev workflow, to go on with the new ticket.",
+  "input": "text",
+  "steps": [
+    {"id": "draft", "skill": "forge:new-ticket", "args": "draft {run_dir} {input}", "context": "main", "stop": "always", "model": "sonnet", "effort": "high"},
+    {"id": "create", "skill": "forge:new-ticket", "args": "create {run_dir} {input}", "context": "main", "stop": "never", "map": false, "model": "haiku", "effort": "high"}
+  ]
+}
